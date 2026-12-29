@@ -6,9 +6,9 @@
 
 **Povezuje bilo koji AI sa bilo kojim API-jem i provjerava odgovor prema podacima.**
 
-![Stvaran odgovor na pitanje kolika je temperatura mora i koliki su talasi: 14,9 °C i 0,04 m. Ispod su zahtjev koji je Verge poslao i JSON koji je stigao.](assets/example.png)
+![Dva stvarna odgovora, na crnogorskom i na engleskom, na pitanje: Koji je bio najjači zemljotres ove sedmice? Jačine 5,8, 216 km jugoistočno od Lorengaua, Papua Nova Gvineja, 27. decembra 2026. Izvor: earthquake.usgs.gov](assets/example.png)
 
-Verge je imao jednu adresu API-ja za vrijeme i jednu za more. Ni za jedan niko nije pisao kod. Sam je izabrao pravi, napisao zahtjev i pokazao odakle su brojevi.
+Adresa je vratila 92 zemljotresa. Model, i to besplatan, vidio je prvih 6; najjači među njima bio je 5,3 i to bi bio njegov odgovor. Umjesto toga je tražio da Verge izračuna po svih 92. Za ovaj API niko nije pisao kod: Verge je dobio njegovu adresu i jednu rečenicu o njemu.
 
 ## Probaj
 

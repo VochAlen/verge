@@ -6,9 +6,9 @@
 
 **Connects any AI to any API, and checks the answer against the data.**
 
-![A real answer. Question, in Montenegrin: what is the sea temperature and how high are the waves? Answer: 14.9 °C and 0.04 m. Below it, the request that Verge sent and the JSON that came back.](assets/example.png)
+![Two real answers, one in Montenegrin and one in English, to the question: What was the strongest earthquake this week? Magnitude 5.8, 216 km southeast of Lorengau, Papua New Guinea, on 27 December 2026 at 21:29 UTC. Source: earthquake.usgs.gov](assets/example.png)
 
-Verge had one address of a weather API and one of a marine API. Nobody wrote code for either. It picked the right one, wrote the request itself, and showed where the numbers come from.
+The address returned 92 earthquakes. The model, a free one, was shown the first 6; the strongest of those was 5.3, and that would have been its answer. Instead it asked Verge to work it out over all 92. Nobody wrote code for this API: Verge was given its address and one sentence about it.
 
 ## Try it
 

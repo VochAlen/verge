@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Message, Model } from "../ai.js";
 import { type Api, connect, get, offersFor, resolvePath, shorten } from "../bridge/api.js";
-import { answer, unknownNumbers, withoutNow } from "../bridge/run.js";
+import { answer, instructions, unknownNumbers, withoutNow } from "../bridge/run.js";
 import { startServer } from "../bridge/server.js";
 import { createMcp, serveMcp } from "../bridge/mcp.js";
 import { warnings } from "../bridge/warn.js";
@@ -280,10 +280,23 @@ test("the catalogue is complete and unique", () => {
 test("the present date is no excuse for an invented number", async () => {
   const wrong = (text: string, n: string) => unknownNumbers(withoutNow(text, n), [], []);
   for (const n of ["2026-12-29T14:17:12.000Z", "Tue Dec 29 2026 14:17:12 GMT+0100", "Tuesday, December 29, 2026 at 14:17", "Tuesday 29 December 2026 at 14:17, Europe/Podgorica"]) {
-    for (const ok of ["Danas je 29.12.2026.", "Danas je 29. 12. 2026.", "Danas, 29. decembra 2026.", "On December 29, 2026", "On 29th December", "2026-12-29", "12/29/2026", "Sada je 14:17."]) assert.deepEqual(wrong(ok, n), [], `${ok} / ${n}`);
+    for (const ok of ["Danas je 29.12.2026.", "Danas je 29. 12. 2026.", "Danas, 29. decembra 2026.", "Danas, 29. prosinca 2026.", "On December 29, 2026", "On 29th December", "2026-12-29", "12/29/2026", "Sada je 14:17."]) assert.deepEqual(wrong(ok, n), [], `${ok} / ${n}`);
     for (const [bad, found] of [["Biće 12 stepeni.", ["12"]], ["Biće 29 stepeni.", ["29"]], ["Biće 17.", ["17"]], ["Biće 14 stepeni", ["14"]], ["29,12 eura", ["29,12"]]] as const) assert.deepEqual(wrong(bad, n), found, `${bad} / ${n}`);
   }
   const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat` });
   const { model } = scripted(call("/v1/weather?city=Bar"), say("Biće 28 stepeni."), say("Biće 28 stepeni."));
   assert.deepEqual((await answer(model, [{ ...w }], "?", { now: "2027-01-28T10:00:00Z" })).unconfirmed, ["28"]);
+});
+
+test("month names excuse only a date, and every month is known", () => {
+  const forms = ["januara siječnja January", "februara veljače February", "marta ožujka March", "aprila travnja April", "maja svibnja May", "juna lipnja June", "jula srpnja July", "avgusta kolovoza August", "septembra rujna September", "oktobra listopada October", "novembra studenog November", "decembra prosinca December"];
+  forms.forEach((names, m) => { for (const name of names.split(" ")) assert.deepEqual(unknownNumbers(withoutNow(`29. ${name}`, `2026-${String(m + 1).padStart(2, "0")}-29`), [], []), [], name); });
+  for (const [bad, day] of [["12 maraka", "2026-03-12"], ["12 studenata", "2026-11-12"], ["12 prodavnica", "2026-12-12"], ["12 novih", "2026-11-12"]]) assert.deepEqual(unknownNumbers(withoutNow(bad, day), [], []), ["12"], bad);
+});
+test("the page's language decides which words are used, and the zone is not named", () => {
+  const text = (lang?: "en" | "me") => instructions([], "?", now, [], [], lang);
+  assert.match(text("me"), /write Montenegrin[\s\S]*po tvom vremenu/);
+  assert.doesNotMatch(text(), /write Montenegrin/);
+  assert.match(text(), /do not slip into Croatian/);
+  assert.match(text(), /your time/);
 });
