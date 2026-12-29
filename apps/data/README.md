@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-`npm run build` writes a static site to `dist/`. Any web host can serve it, and `.github/workflows/pages.yml` publishes it to GitHub Pages. `npm run build -- --mode single` writes one HTML file to `dist-single/`.
+`npm run build` writes a static site to `dist/`. Any web host can serve it. `npm run build -- --mode single` writes one HTML file to `dist-single/`.
 
 ## How it works
 

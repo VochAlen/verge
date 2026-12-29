@@ -1,6 +1,6 @@
 {
   "name": "verge-lang",
-  "version": "1.21.0",
+  "version": "1.22.1",
   "description": "Lets an AI read your APIs: paste an address and ask about the data in plain words. No tools or schemas to write. MCP server, library and local page.",
   "keywords": [
     "mcp",
@@ -69,8 +69,9 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "share": "node apps/share/build.mjs",
     "build": "node -e \"import('node:fs').then((fs) => fs.rmSync('dist', { recursive: true, force: true }))\" && tsc && node -e \"import('node:fs').then((fs) => fs.chmodSync('dist/cli.js', 0o755))\"",
-    "test": "tsc && node --test dist/tests/compiler.test.js dist/tests/ai.test.js dist/tests/ask.test.js dist/tests/bridge.test.js dist/tests/changed.test.js dist/tests/recipe.test.js dist/tests/data.test.js dist/tests/fast.test.js dist/tests/targets.test.js",
+    "test": "tsc && node --test dist/tests/compiler.test.js dist/tests/ai.test.js dist/tests/ask.test.js dist/tests/bridge.test.js dist/tests/changed.test.js dist/tests/recipe.test.js dist/tests/link.test.js dist/tests/data.test.js dist/tests/fast.test.js dist/tests/targets.test.js",
     "prepublishOnly": "npm test && npm run build"
   },
   "devDependencies": {
@@ -78,6 +79,7 @@
     "@types/node": "^22.0.0",
     "ajv": "^8.21.0",
     "ajv-formats": "^3.0.1",
+    "esbuild": "^0.25.12",
     "typescript": "^5.7.0",
     "zod": "^4.6.7"
   },

@@ -53,6 +53,15 @@ function pathsOf(records: Rec[]): Map<string, string[]> {
   return paths;
 }
 const names = (records: Rec[]): string[] => { const paths = pathsOf(records); return [...paths].filter(([k]) => ![...paths.keys()].some((o) => o.startsWith(`${k}.`))).map(([, p]) => p.join(".")); };
+/** The fields of the longest list that hold numbers. */
+export const numbersIn = (data: unknown): string[] => {
+  const [t] = tablesIn(data);
+  if (!t) return [];
+  const some = t.records.slice(0, 200);
+  return names(t.records).filter((f) => some.some((r) => typeof read(r, f.split(".")) === "number") && !/(^|[._])(id|lat|lng|lon|latitude|longitude|code|status|tsunami)$/i.test(f)).slice(0, 40);
+};
+/** The fields of the longest list. */
+export const fieldsOf = (data: unknown): string[] => { const [t] = tablesIn(data); return t ? names(t.records).slice(0, 40) : []; };
 const read = (r: Rec, path: string[]): unknown => path.reduce<unknown>((v, k) => (isObject(v) ? v[k] : undefined), r);
 
 const toNumber = (v: unknown): number | undefined => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? readNumber(v, ".") : undefined);

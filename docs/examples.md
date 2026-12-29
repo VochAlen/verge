@@ -14,6 +14,7 @@ Each example is a situation, what you type, and what you get. The API is a made-
 | [Two systems do not agree](#6-two-systems-do-not-agree) | Claude Code with two addresses |
 | [Users ask for one more filter](#7-users-ask-for-one-more-filter) | an "Ask" field in your app |
 | [The same question every day](#8-the-same-question-every-day) | `save` and `run` |
+| [Somebody asks you for a figure](#9-send-an-answer-that-stays-true) | `share` |
 
 ## Install it in Claude Code
 
@@ -181,3 +182,28 @@ Ask again to renew it: npx verge-lang save "How many orders are unpaid?" as unpa
 ```
 
 A recipe can count, list, add up, find an average, the largest or the smallest, or read one value. It cannot match the records of two APIs with each other, use the present hour, or judge. For those, ask the AI each time.
+
+## 9. Send an answer that stays true
+
+A figure in a message is old as soon as something changes. Send the recipe instead:
+
+```bash
+npx verge-lang share unpaid
+```
+
+- In a bug report: "It fails when this is above 100", with the link to the present figure.
+- In a README, or in a chat with your team.
+- In what an AI writes: a link that anybody can open and check. In Claude Code, `save_recipe` gives the link as well.
+
+On your own page, `<verge-answer>` writes the figure as plain text, so it looks like the text around it. `every` is in seconds, at least 10. When the API cannot be read or has changed, it shows "–" and not the old figure, and it has the attribute `failed`, which CSS can use.
+
+```html
+<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.22.1/docs/verge.js"></script>
+<verge-answer link="https://vochalen.github.io/verge/#r=…" every="60"></verge-answer>
+```
+
+**What is in the link:** the question, the address, the names of the used fields, and for fields in the condition a short list of values that repeat, such as statuses. No key, and no answer. Whoever has the link can read this, so do not send one that nobody should see.
+
+**An API with a key** does not work on the page. Others can run the link with their own key, once they have connected the API with `npx verge-lang start`. A link never gets a key that was not connected for that address.
+
+**Your own page for links:** put the files `index.html` and `page.js` from `docs/` on any static host, and use `--url https://example.com/answers/`.

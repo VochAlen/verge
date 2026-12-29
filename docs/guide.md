@@ -199,7 +199,7 @@ cd apps/data
 npm install && npm run dev
 ```
 
-The page can also be published for free with GitHub Pages; see [`apps/data`](../apps/data).
+The page can also be published for free on any static host; see [`apps/data`](../apps/data).
 
 ## Speed
 

@@ -8,7 +8,7 @@ import { createMcp, given, serveMcp } from "./bridge/mcp.js";
 import { readSettings } from "./bridge/settings.js";
 import { openBrowser, startServer } from "./bridge/server.js";
 import { runChanged } from "./cli-changed.js";
-import { runRun, runSave } from "./cli-recipe.js";
+import { runRun, runSave, runShare } from "./cli-recipe.js";
 import { runData } from "./cli-data.js";
 import { TARGETS, type Target } from "./data/targets.js";
 import { formatSnippet } from "./diagnostics.js";
@@ -111,6 +111,7 @@ async function main(argv: string[]): Promise<number> {
   }
   if (ok && command === "save" && args.length === 4 && args[2] === "as") return runSave({ question: input, name: args[3], file: options["-o"], lang: lang as Lang, t });
   if (ok && command === "run" && args.length <= 2) return runRun({ name: input, file: options["-o"], lang: lang as Lang, t });
+  if (ok && command === "share" && args.length === 2) return runShare({ name: input, file: options["-o"], page: options["--url"], t });
   if (ok && command === "start" && args.length === 1) {
     const { url } = await startServer({ lang: argv.includes("--lang") ? lang as Lang : "" });
     console.log(t("Verge is running at {0}. Press Ctrl+C to stop.", url));

@@ -10,6 +10,7 @@ import { OPS, type Op, compute, readable } from "./compute.js";
 import { unknownNumbers, withoutNow } from "./run.js";
 import { fileFor, look } from "../cli-changed.js";
 import { RECIPES, writeRecipe } from "../cli-recipe.js";
+import { notForOthers, toLink } from "./link.js";
 import { type Draft, build, show } from "./recipe.js";
 import { describe } from "../data/changed.js";
 import { warnings } from "./warn.js";
@@ -88,8 +89,9 @@ export function createMcp(apis: () => Promise<Api[]> | Api[], version: string, f
     }
     if (name === "save_recipe") {
       const { recipe, result } = await build(args.parts as Draft[], list, String(args.question ?? "").slice(0, 1000));
+      const open = !notForOthers(recipe) && !list.some((a) => a.key && recipe.parts.some((p) => p.base === a.base));
       writeRecipe(String(args.name), recipe, folder ? join(folder, RECIPES) : RECIPES);
-      return `Saved in ${RECIPES}. The user can run it without AI: npx verge-lang run ${args.name}\nIt gives now:\n${show(result)}`;
+      return `Saved in ${RECIPES}. The user can run it without AI: npx verge-lang run ${args.name}\nIt gives now:\n${show(result)}${open ? `\n\nA link that shows whoever opens it the present answer. It holds the question and the address; give it when the user wants to share:\n${toLink(recipe)}` : ""}`;
     }
     if (typeof args.answer !== "string" || !Array.isArray(args.data)) throw new Error("answer must be a text and data a list of ids");
     const gone = args.data.filter((d) => !kept.has(String(d)));

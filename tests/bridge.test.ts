@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Message, Model } from "../ai.js";
 import { type Api, connect, get, offersFor, resolvePath, shorten } from "../bridge/api.js";
-import { answer, instructions, unknownNumbers, withoutNow } from "../bridge/run.js";
+import { answer, byWords, instructions, unknownNumbers, withoutNow } from "../bridge/run.js";
 import { startServer } from "../bridge/server.js";
 import { createMcp, serveMcp } from "../bridge/mcp.js";
 import { warnings } from "../bridge/warn.js";
@@ -90,7 +90,7 @@ test("an invented number is sent back once, then pointed out", async () => {
   const once = scripted(call("/v1/weather?city=Bar"), say("Biće 17 stepeni."), say("Biće 12,3 stepena."));
   assert.deepEqual((await answer(once.model, [w], "?", { now })).unconfirmed, []);
   assert.match(once.asked[2].at(-1)!.content, /Not accepted: 17 is not in the data/);
-  const twice = scripted(say("Biće 17 stepeni."), say("Biće 17 stepeni."));
+  const twice = scripted(say("Biće 17 stepeni."), '{"apis":[]}', say("Biće 17 stepeni."));
   const r = await answer(twice.model, [w], "?", { now });
   assert.deepEqual([r.unconfirmed, r.from], [["17"], "model"]);
 });
@@ -171,7 +171,8 @@ test("a comparison without figures is sent back, and 'cannot' is an answer", asy
   assert.match(vague.asked[2].at(-1)!.content, /Give the figures/);
   const text = scripted(call("/v1/weather?city=Bar"), say("Bar."), say("Bar."));
   assert.equal((await answer(text.model, [w], "?", { now })).text, "Bar.");
-  const cannot = await answer(scripted(JSON.stringify({ do: "cannot", api: null, path: null, text: "Nemam podataka o izborima." })).model, [w], "?", { now });
+  const none = JSON.stringify({ do: "cannot", api: null, path: null, text: "Nemam podataka o izborima." });
+  const cannot = await answer(scripted(none, '{"apis":[]}').model, [w], "?", { now });
   assert.deepEqual([cannot.text, cannot.from], ["Nemam podataka o izborima.", "none"]);
 });
 test("MCP: old and new clients, tools, handles and errors", async () => {
@@ -299,4 +300,11 @@ test("the page's language decides which words are used, and the zone is not name
   assert.doesNotMatch(text(), /write Montenegrin/);
   assert.match(text(), /do not slip into Croatian/);
   assert.match(text(), /your time/);
+});
+test("an API is found by words, without a model", () => {
+  const apis = CATALOG.map((c): Api => ({ name: c.name.en, url: c.url, base: new URL(c.url).origin, offers: [] }));
+  const mine: Api = { name: "Narudžbe", url: "https://x.me/orders", base: "https://x.me", offers: [] };
+  for (const c of CATALOG) if (c.id !== "tech-news") for (const q of c.id === "places" ? [c.idea.me] : [c.idea.en, c.idea.me]) assert.ok(byWords([...apis, mine], q).some((a) => a.url === c.url), `${c.id}: ${q}`);
+  assert.deepEqual(byWords([...apis, mine], "Koliko narudžbi nije plaćeno?").map((a) => a.name), ["Narudžbe"]);
+  assert.deepEqual(byWords([...apis, mine], "Ko je pobijedio na izborima?"), []);
 });

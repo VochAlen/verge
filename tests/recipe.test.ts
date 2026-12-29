@@ -94,16 +94,55 @@ test("save: the AI answers, writes the recipe, and is corrected when the two dif
   const k = (o: object) => JSON.stringify(o), rec = (o: object) => k({ parts: [{ field: null, where: null, show: null, ...unpaid, ...o }], cannot: null });
   const model = (...replies: string[]) => { const got: Message[][] = []; const m: Model = async ({ messages }) => { got.push(messages); return replies[got.length - 1] ?? "{}"; }; return { m, got }; };
   const ask = [k({ do: "call", api: "orders", path: "/orders" }), k({ do: "compute", op: "count", where: "status = unpaid" }), k({ do: "answer", text: "Nije plaćeno 13 narudžbi." })];
-  const good = model(...ask, rec({ where: "status = paid" }), rec({}));
+  const again = k({ do: "call", api: "orders", path: "/orders?again=1" }); // with two requests the AI has to write it
+  const good = model(again, ...ask, rec({ where: "status = paid" }), rec({}));
   const s = await save(good.m, [api()], "Koliko narudžbi nije plaćeno?");
   assert.deepEqual([s.sure, s.result?.value, s.recipe?.parts[0].where], [true, 13, "status = unpaid"]);
-  assert.match(good.got[4].at(-1)!.content, /gives neplaćene: 27, and that does not stand in the answer/);
-  assert.match(good.got[3][0].content, /Path: \/orders\nIt returns: \{/);
+  assert.match(good.got[5].at(-1)!.content, /gives neplaćene: 27, and that does not stand in the answer/);
+  assert.match(good.got[4][0].content, /Path: \/orders\nIt returns: \{/);
   assert.ok(!JSON.stringify(good.got).includes("s3cret"));
   const words = model(k({ do: "call", api: "orders", path: "/orders" }), k({ do: "answer", text: "Trinaest." }), k({ do: "answer", text: "Trinaest." }), rec({}), rec({}));
   const w = await save(words.m, [api()], "?"); assert.deepEqual([w.sure, w.result?.value], [false, 13]);
-  const no = await save(model(...ask, k({ parts: [], cannot: "Treba spojiti dva API-ja." })).m, [api()], "?"); assert.deepEqual([no.recipe, no.problem], [undefined, "Treba spojiti dva API-ja."]);
-  assert.equal((await save(model(k({ do: "cannot", text: "Nema." })).m, [api()], "?")).recipe, undefined);
+  const no = await save(model(again, ...ask, k({ parts: [], cannot: "Treba spojiti dva API-ja." })).m, [api()], "?"); assert.deepEqual([no.recipe, no.problem], [undefined, "Treba spojiti dva API-ja."]);
+  assert.equal((await save(model(k({ do: "cannot", text: "Nema." }), k({ apis: [] })).m, [api()], "?")).recipe, undefined);
+});
+test("a small model: it gives up, is sent to the API, and need not write the recipe", async () => {
+  const k = (o: object) => JSON.stringify(o);
+  const allowed: string[][] = [];
+  const scripted = (...replies: string[]) => { const got: Message[][] = []; const m: Model = async ({ messages, schema }) => { got.push(messages); allowed.push((schema as any)?.properties?.do?.enum); if (!replies[got.length - 1]) throw new Error("asked too often"); return replies[got.length - 1]; }; return { m, got }; };
+  body = { features: Array.from({ length: 300 }, (_, i) => ({ type: "Feature", properties: { mag: i === 200 ? 5.8 : 4.5 + (i % 9) / 10, place: i === 200 ? "Lorengau, Papua New Guinea" : `far away place number ${i}`, url: `https://x/${i}`, time: Date.now() - 86_400_000 + i } })) };
+  const quakes: Api = { name: "Zemljotresi", url: `${base}/q`, base, offers: ["Example that works: /4.5_week.geojson"] };
+  const { m, got } = scripted(k({ do: "answer", text: "API ne podržava sedmicu, već samo nedelju." }), k({ do: "answer", text: "Najjači je bio 5,3." }), k({ do: "compute", op: "max", field: "mag" }), k({ do: "answer", text: "Najjači je bio jačine 5,8 kod Lorengaua." }));
+  const s = await save(m, [{ ...api("vrijeme"), key: undefined, offers: ["Example that works: /w?lat=1"] }, quakes], "Koji je bio najjači zemljotres ove sedmice?");
+  assert.match(got[1].at(-1)!.content, /not looked yet.*Verge has read Zemljotresi for you/);
+  assert.match(got[2].at(-1)!.content, /only the first records of a longer list\. Use compute now.*properties\.mag/);
+  assert.deepEqual([s.sure, s.result?.value, s.recipe?.parts[0].op, s.recipe?.parts[0].show], [true, 5.8, "max", ["properties.place", "properties.time"]]);
+  assert.deepEqual(allowed[2], ["compute"]);
+  // It adds a condition with a date of this week, after two tries that make no sense.
+  const since = expand("{today-7}", new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const hard = scripted(k({ do: "call", api: "Zemljotresi", path: "/4.5_week.geojson" }), k({ do: "answer", text: "5,3" }), k({ do: "compute", op: "max", field: "strength" }), k({ do: "compute", op: "max", field: "mag", where: "week = this" }), k({ do: "compute", op: "max", field: "mag", where: `time >= ${since}` }), k({ do: "answer", text: "5,8" }));
+  allowed.length = 0;
+  const h = await save(hard.m, [quakes], "Koji je bio najjači zemljotres ove sedmice?");
+  assert.deepEqual([h.result?.value, h.recipe?.parts[0].where, allowed.slice(2, 5)], [5.8, "time >= {today-7}", [["compute"], ["compute"], ["compute"]]]);
+  // A model that never does what it should, except where nothing else is allowed.
+  const no = k({ do: "answer", text: "API ne podržava filtriranje po sedmici, već samo po mjesecu." });
+  const stubborn = scripted(no, no, k({ do: "compute", op: "max", field: "properties.mag", where: "place contains sedmica" }), k({ do: "compute", op: "max", field: "properties.mag", where: null }), no, no);
+  const byHand: Api = { ...quakes, name: "earthquake.usgs.gov", url: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson" };
+  const st = await save(stubborn.m, [{ ...api("Weather forecast"), key: undefined, offers: ["Example that works: /w?lat=1"] }, byHand], "Koji je bio najjači zemljotres ove sedmice?");
+  assert.deepEqual([st.sure, st.result?.value, st.recipe?.parts[0].show, st.reply.text.startsWith("5.8, Lorengau")], [true, 5.8, ["properties.place", "properties.time"], true]);
+  allowed.length = 0;
+  const far = scripted(k({ do: "cannot", text: "Ne znam." }), k({ apis: ["vrijeme"] }), k({ do: "call", api: "vrijeme", path: "/sun?lat=60" }), k({ do: "answer", text: "U 16:21." }));
+  const oslo = await save(far.m, [{ ...api("vrijeme"), offers: ["Example that works: /sun?lat=42"] }, quakes], "Kada zalazi sunce u Oslu?");
+  assert.deepEqual([oslo.result?.value, allowed[2]], ["16:21:39", ["call"]]); // with parameters the model has to choose them
+
+  const sun: Api = { ...api("sun"), url: `${base}/sun`, offers: [] };
+  const one = await save(scripted(k({ do: "call", path: "/sun?lat=42.43&date=2026-12-29" }), k({ do: "answer", text: "Sunce danas zalazi u 16:21." })).m, [sun], "Kada danas zalazi sunce u Tivtu?");
+  assert.deepEqual([one.sure, one.recipe?.parts[0].op, one.recipe?.parts[0].field, one.result?.value], [true, "value", "results.sunset", "16:21:39"]);
+  const day = (n: number) => expand(n ? `{today${n > 0 ? "+" : ""}${n}}` : "{today}", new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+  for (const [n, word, holder] of [[0, "danas", "{today}"], [1, "sjutra", "{today+1}"], [-1, "yesterday", "{today-1}"]] as const) {
+    const r = await save(scripted(k({ do: "call", path: `/sun?date=${day(n)}` }), k({ do: "answer", text: "16:21" })).m, [sun], `Kada ${word} zalazi sunce?`);
+    assert.equal(r.recipe?.parts[0].path, `/sun?date=${holder}`);
+  }
 });
 test("files, keys, and saving from an editor", async () => {
   const folder = mkdtempSync(join(tmpdir(), "verge-")), file = join(folder, "verge.recipes.json");

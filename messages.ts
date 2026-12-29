@@ -5,6 +5,8 @@ export const USAGE = `Usage:
   verge mcp [address ...]           the same for Claude Code, Cursor and other MCP clients
   verge save "question" as <name>   ask once, and keep the way to the answer in verge.recipes.json
   verge run [name]                  run it without AI, on the data of this moment; without a name, list them
+  verge run "<link>"                 run a recipe that somebody sent as a link
+  verge share <name> [--url page]   print a link that shows the present answer to whoever opens it
   verge changed [address or name ...] [-o seen.json] [--accept]
                                     say how an API differs from the first time; exit code 1 if it can break a program
   verge ask <task.ask> <text> [--model name] [--url address] [-o out.json]
@@ -140,6 +142,8 @@ const me = {
   verge mcp [adresa ...]                isto za Claude Code, Cursor i druge MCP klijente
   verge save "pitanje" as <ime>         pita jednom i čuva put do odgovora u verge.recipes.json
   verge run [ime]                       izvršava ga bez AI-ja, na podacima ovog trenutka; bez imena ih nabraja
+  verge run "<link>"                    izvršava recept koji je neko poslao kao link
+  verge share <ime> [--url stranica]    ispisuje link koji svakome ko ga otvori pokaže trenutni odgovor
   verge changed [adresa ili ime ...] [-o vidjeno.json] [--accept]
                                         kaže po čemu se API razlikuje od prvog puta; izlazni kod je 1 ako to može pokvariti program
   verge ask <zadatak.ask> <tekst> [--model ime] [--url adresa] [-o izlaz.json]
@@ -181,6 +185,15 @@ Opcije:
   "{0} cannot be a name. Use letters, digits, - and _.": "{0} ne može biti ime. Koristi slova, cifre, - i _.",
   "Answer": "Odgovor",
   "Recipe": "Recept",
+  "Reads {0}": "Čita {0}",
+  "This cannot be shared: {0}": "Ovo se ne može dijeliti: {0}",
+  "The link holds the question, the address and the names of fields, but no key and no answer.": "U linku su pitanje, adresa i nazivi polja, ali nema ključa ni odgovora.",
+  "This API needs a key. Others need their own, and run it with: {0}": "Ovaj API traži ključ. Drugima treba njihov, a pokreću ga sa: {0}",
+  "This API cannot be read from a web page. The link works with: {0}": "Ovaj API se ne može čitati sa web stranice. Link radi sa: {0}",
+  "the AI answered without calling an API": "AI je odgovorio, a nije pozvao API",
+  "the AI did not write a usable recipe": "AI nije napisao upotrebljiv recept",
+  "Connected: {0}. If the right one is there, ask in other words or use a stronger model.": "Povezano: {0}. Ako je pravi među njima, pitaj drugim riječima ili koristi jači model.",
+  "Verge may not write here: {0}. Go to a folder of yours first, e.g. cd %USERPROFILE% or cd ~": "Verge ovdje ne smije da upisuje: {0}. Prvo pređi u svoj folder, npr. cd ~ (PowerShell) ili cd %USERPROFILE% (Command Prompt)",
   "There is no recipe for this: {0}": "Za ovo nema recepta: {0}",
   "Compare the two: Verge could not tell whether they say the same.": "Uporedi ih: Verge ne može da utvrdi da li govore isto.",
   "Saved in {0}. From now on without AI: npx verge-lang run {1}": "Sačuvano u {0}. Od sada bez AI-ja: npx verge-lang run {1}",

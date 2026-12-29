@@ -2,12 +2,13 @@
 import { type Message, type Model, parseJson } from "../ai.js";
 import { readNumber } from "../data/tidy.js";
 import { type Api, get, hideKey, offersFor, resolvePath, shorten } from "./api.js";
-import { type Op, compute, readable } from "./compute.js";
+import { type Computed, OPS, type Op, type Question, compute, fieldsOf, numbersIn, readable } from "./compute.js";
+import { CATALOG } from "./catalog.js";
 import { warnings } from "./warn.js";
 import { findInSource } from "../ask/source.js";
 import type { Lang } from "../messages.js";
 
-export interface Step { api: string; address: string; ok: boolean; /** What came back, shortened, or the reason of a failure. */ result: string; cut: boolean; /** Records that do not fit the others. */ warnings: string[]; /** Verge worked this out from the data before; nothing was fetched. */ computed?: boolean }
+export interface Step { api: string; address: string; ok: boolean; /** What came back, shortened, or the reason of a failure. */ result: string; cut: boolean; /** Records that do not fit the others. */ warnings: string[]; /** Verge worked this out from the data before; nothing was fetched. */ computed?: boolean; /** What was worked out. */ asked?: Question }
 /** Pasted text to answer from, next to the APIs. */
 export interface Text { name: string; text: string }
 export interface Reply {
@@ -29,6 +30,13 @@ export interface Reply {
 export interface Turn { question: string; answer: string }
 export interface AnswerOptions { texts?: Text[]; history?: Turn[]; now?: string; signal?: AbortSignal; onStep?: (s: Step) => void; calls?: number; lang?: Lang }
 
+/** Such questions cannot be answered from the beginning of a list. */
+const EXTREME = /(?<!\p{L})(naj\p{L}{3,}|ukupno|zbir|prosje\p{L}+|largest|biggest|smallest|highest|lowest|strongest|weakest|longest|shortest|cheapest|total|average)(?!\p{L})/iu;
+
+const MOST = /(?<!\p{L})(naj(jač|već|viš|duž|brž|skuplj|topl)\p{L}*|largest|biggest|highest|strongest|longest|hottest)(?!\p{L})/iu, LEAST = /(?<!\p{L})(naj(manj|niž|krać|slab|jeftin|hladn)\p{L}*|smallest|lowest|weakest|shortest|cheapest|coldest)(?!\p{L})/iu;
+/** Another span of time than the example has. */
+const OTHER_SPAN = /(?<!\p{L})(danas|juče|mjesec|mesec|godin|today|yesterday|month|year)/iu;
+
 /** With more APIs than this, the model first picks the ones worth looking at. */
 const MANY = 6;
 const PICKED = 4;
@@ -36,7 +44,7 @@ const PICKED = 4;
 const optional = { anyOf: [{ type: "string" }, { type: "null" }] };
 const schemaFor = (actions: string[], fields: string[]) => ({
   type: "object",
-  properties: { do: { type: "string", enum: actions }, ...Object.fromEntries(fields.map((f) => [f, optional])) },
+  properties: { do: { type: "string", enum: actions }, ...Object.fromEntries(fields.map((f) => [f, f === "op" ? { anyOf: [{ type: "string", enum: [...OPS] }, { type: "null" }] } : optional])) },
   required: ["do", ...fields], additionalProperties: false,
 });
 
@@ -86,7 +94,7 @@ async function pick(model: Model, apis: Api[], question: string, history: Turn[]
   const names = (parseJson(raw) as { apis?: unknown } | undefined)?.apis;
   if (Array.isArray(names)) return [...new Set(names.flatMap((n) => apis.find((a) => a.name.toLowerCase() === String(n).trim().toLowerCase()) ?? []))].slice(0, PICKED);
   const words = question.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
-  return apis.map((a) => ({ a, n: words.filter((w) => line(a).toLowerCase().includes(w.slice(0, 6))).length })).sort((x, y) => y.n - x.n).slice(0, PICKED).map((x) => x.a);
+  return apis.map((a) => ({ a, n: words.filter((w) => line(a).toLowerCase().includes(w.slice(0, 6))).length })).filter((x) => x.n > 0 || apis.length > MANY).sort((x, y) => y.n - x.n).slice(0, PICKED).map((x) => x.a);
 }
 
 export async function answer(model: Model, apis: Api[], question: string, options: AnswerOptions = {}): Promise<Reply> {
@@ -109,9 +117,44 @@ export async function answer(model: Model, apis: Api[], question: string, option
   /** Each kind of objection is made once. After that the answer is passed on with a warning. */
   const once = (kind: string) => !said.has(kind) && !!said.add(kind);
   const step = (s: Step) => { steps.push(s); onStep?.(s); };
+  /** Reads an API, and says to the model what came. */
+  const extreme = EXTREME.test(question);
+  const call = async (api: Api, path: string): Promise<string> => {
+    let address = path;
+    try {
+      address = resolvePath(api, path);
+      const got = readable(await get(api, address, signal));
+      data.push(got);
+      last = { api, address, data: got };
+      // For a sum over everything, a few records are enough to see the fields. Less to read is much faster on a small computer.
+      const { text, cut } = shorten(got, extreme && JSON.stringify(got).length > 8000 ? 2500 : 8000);
+      const odd = warnings(got, lang);
+      const result = hideKey(api, text);
+      step({ api: api.name, address, ok: true, result, cut, warnings: odd });
+      return `Data from ${api.name}${cut ? " (lists are shortened; use compute, or ask for less)" : ""}:\n<<<\n${result}\n>>>${odd.length ? `\nThese records do not fit the others and may be mistakes. Mention them if they matter for the answer:\n${odd.map((w) => `- ${w}`).join("\n")}` : ""}`;
+    } catch (e) {
+      signal?.throwIfAborted();
+      const result = hideKey(api, (e as Error).message);
+      step({ api: api.name, address, ok: false, result, cut: false, warnings: [] });
+      return `The call failed: ${result}`;
+    }
+  };
+  /** For one turn, only this is allowed. A small model that is told "call it" may still not do so; with this it has to. */
+  let sum: Computed | undefined;
+  let only: ReturnType<typeof schemaFor> | undefined, tries = 0;
+  /** Leaves only choices that make sense: a small model cannot get the name of a field wrong, or go back to talking. */
+  const computeOnly = (plain = false) => {
+    const s = schemaFor(["compute"], ["op", "field", "where"]), p = s.properties as Record<string, object>, fields = last ? numbersIn(last.data) : [];
+    p.op = { type: "string", enum: MOST.test(question) ? ["max"] : LEAST.test(question) ? ["min"] : [...OPS] };
+    if (fields.length > 0) p.field = { type: "string", enum: fields };
+    if (plain) p.where = { type: "null" };
+    return s;
+  };
   for (let turn = 0; turn < calls + 6; turn++) {
     signal?.throwIfAborted();
-    const raw = await model({ messages: [...messages], schema, signal });
+    const raw = await model({ messages: [...messages], schema: only ?? schema, signal });
+    const forced = !!only;
+    only = undefined;
     const reply = parseJson(raw) as Record<string, string | null | undefined> | undefined;
     const say = (content: string) => { messages.push({ role: "assistant", content: raw }, { role: "user", content }); };
     const named = () => apis.find((a) => a.name.toLowerCase() === String(reply?.api).trim().toLowerCase()) ?? (apis.length === 1 ? apis[0] : undefined);
@@ -125,39 +168,58 @@ export async function answer(model: Model, apis: Api[], question: string, option
     if (has && reply?.do === "call" && typeof reply.path === "string") {
       if (steps.filter((s) => !s.computed).length >= calls) { say("No more calls. Answer now from what you have, or say what is missing."); continue; }
       const api = named();
-      if (!api) { unknown(); continue; }
-      let address = reply.path;
-      try {
-        address = resolvePath(api, reply.path);
-        const got = readable(await get(api, address, signal));
-        data.push(got);
-        last = { api, address, data: got };
-        const { text, cut } = shorten(got);
-        const odd = warnings(got, lang);
-        const result = hideKey(api, text);
-        step({ api: api.name, address, ok: true, result, cut, warnings: odd });
-        say(`Data from ${api.name}${cut ? " (lists are shortened; use compute, or ask for less)" : ""}:\n<<<\n${result}\n>>>${odd.length ? `\nThese records do not fit the others and may be mistakes. Mention them if they matter for the answer:\n${odd.map((w) => `- ${w}`).join("\n")}` : ""}`);
-      } catch (e) {
-        signal?.throwIfAborted();
-        const result = hideKey(api, (e as Error).message);
-        step({ api: api.name, address, ok: false, result, cut: false, warnings: [] });
-        say(`The call failed: ${result}`);
-      }
+      if (api) say(await call(api, reply.path)); else unknown();
       continue;
     }
     if (has && reply?.do === "compute") {
       if (!last) { say("There is no data yet. Call an API first."); continue; }
       try {
         const got = compute(last.data, { op: String(reply.op).trim().toLowerCase() as Op, field: reply.field, where: reply.where });
+        if (forced && got.counted === 0 && reply.where) throw new Error("no record fits this condition. Leave it out, with null");
         data.push(got);
+        sum = got;
         const { text, cut } = shorten(got, 4000);
-        step({ api: last.api.name, address: last.address, ok: true, result: text, cut, warnings: [], computed: true });
+        step({ api: last.api.name, address: last.address, ok: true, result: text, cut, warnings: [], computed: true, asked: { op: got.op, field: got.field, where: got.where } });
         say(`Computed by Verge over all records:\n${text}`);
-      } catch (e) { say(`That cannot be computed: ${(e as Error).message}`); }
+      } catch (e) {
+        say(`That cannot be computed: ${(e as Error).message}`);
+        if (forced && tries++ < 2) only = computeOnly(true);
+      }
       continue;
     }
     if ((reply?.do === "cannot" || reply?.do === "answer") && typeof reply.text === "string" && reply.text.trim()) {
       const text = reply.text.trim();
+      // Small models tend to give up, or to answer from memory, before they have looked at anything.
+      if (has && texts.length === 0 && steps.length === 0 && history.length === 0 && once("look")) {
+        const known = byWords(apis, question);
+        const fit = known.length > 0 ? known : await pick(model, apis, question, history, signal);
+        if (fit.length > 0) {
+          const [api] = fit;
+          const example = /^Example that works: (\S+)/.exec(api.offers[0] ?? "")?.[1];
+          const why = "You have not looked yet, so you cannot know that. The data is live and goes up to this moment, whatever year you expect. A period that is close to the question is good enough, such as the past 7 days for this week; say which one it is.";
+          // Without parameters there is nothing to choose, so Verge can read it on its own.
+          if (example && !/[?{]/.test(example) && !OTHER_SPAN.test(question)) say(`${why} Verge has read ${api.name} for you.\n${await call(api, example)}\nNow answer the question from this data.`);
+          else {
+            only = schemaFor(["call"], ["api", "path"]);
+            (only.properties as Record<string, object>).api = { type: "string", enum: fit.map((a) => a.name) };
+            (only.properties as Record<string, object>).path = { type: "string" };
+            say(`${why} Call ${api.name} now, with the parameters that fit the question.${shown.includes(api) ? "" : `\n${full(api, question)}`}${example ? `\nFor example {"do":"call","api":${JSON.stringify(api.name)},"path":${JSON.stringify(example)}}` : ""}`);
+          }
+          continue;
+        }
+      }
+      // The largest of the six records it saw is a number in the data, and still wrong.
+      if ((reply.do === "answer" || extreme) && last && steps.some((s) => s.cut && !s.computed) && !steps.some((s) => s.computed) && once("cut")) {
+        if (extreme) only = computeOnly();
+        say(`You saw only the first records of a longer list. ${extreme ? "Use compute now, over all of them" : "If the answer counts, adds up, or names the largest, smallest or all of something, use compute now"}, for example {"do":"compute","op":"max","field":"<name.of.field>","where":null}. The fields are: ${fieldsOf(last.data).join(", ")}.${extreme ? "" : " If it does not, send the same answer again."}`);
+        continue;
+      }
+      // The figure is there, and the model still does not say it.
+      if (extreme && sum && typeof sum.result === "number" && unknownNumbers(String(sum.result), numbersOf(text), []).length > 0) {
+        const own = inWords(sum);
+        if (once("result")) { say(`The answer is known. Verge worked it out over all ${sum.records} records: ${own}. Say this to the person, in the language of the question.`); continue; }
+        return { text: own, steps, unconfirmed: [], from: "api" };
+      }
       const unconfirmed = unknownNumbers(withoutNow(text, now), data, known);
       if (reply.do === "cannot") return { text, steps, unconfirmed, from: "none" };
       if (unconfirmed.length > 0 && once("numbers")) {
@@ -182,6 +244,26 @@ export async function answer(model: Model, apis: Api[], question: string, option
     say(`Reply with one JSON object only, with "do" as one of: ${schema.properties.do.enum.join(", ")}.`);
   }
   return { text: "", steps, unconfirmed: [], from: "nowhere" };
+}
+
+/** APIs that a question names, in words that both have. Costs nothing, and does not depend on how good the model is. */
+export function byWords(apis: Api[], question: string): Api[] {
+  const words = question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  const score = (a: Api) => {
+    const known = CATALOG.find((c) => c.url === a.url || (new URL(c.url).host === new URL(a.url).host && !/open-meteo/.test(a.url)))?.words.split(" ") ?? [];
+    const own = a.name.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
+    return words.filter((w) => known.some((k) => w.startsWith(k)) || own.some((o) => w.slice(0, 5) === o.slice(0, 5) && w.length >= 4)).length;
+  };
+  const list = apis.map((a) => ({ a, n: score(a) })).filter((x) => x.n > 0).sort((x, y) => y.n - x.n);
+  return list.filter((x) => x.n === list[0].n).map((x) => x.a);
+}
+const numbersOf = (text: string): number[] => (text.match(/\d(?:[\d.,]*\d)?/g) ?? []).flatMap((n) => [Number(n.replace(",", ".")), Number(n.replace(/[.,]/g, ""))]).filter((n) => !Number.isNaN(n));
+/** A result without a model: the figure, and what tells which record it is. */
+function inWords({ result, found }: Computed): string {
+  const tells: string[] = [];
+  const visit = (v: unknown, depth: number): void => { if (v && typeof v === "object" && !Array.isArray(v) && depth < 4) for (const [k, x] of Object.entries(v)) if (typeof x === "string" && /^(name|title|place|city|country|item|time|date|naziv|ime|mjesto|datum)$/i.test(k) && x.length <= 120 && tells.length < 2) tells.push(x); else visit(x, depth + 1); };
+  visit(found?.[0], 0);
+  return [String(result), ...tells].join(", ");
 }
 
 function hasFigure(v: unknown): boolean {

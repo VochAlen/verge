@@ -99,7 +99,24 @@ const { value } = await run(recepti.neplacene);
 
 Ako se API promijeni tako da bi broj mogao biti pogrešan, dobiješ razlog, a ne broj. Recepti su u jednom malom fajlu, bez ključeva, koji možeš pročitati i čuvati u Gitu. [Više o receptima](docs/examples.me.md#8-isto-pitanje-svakog-dana)
 
-### 4. Bez programiranja
+### 4. Pošalji odgovor kao link
+
+```bash
+npx verge-lang share neplacene --lang me
+```
+
+Ko god otvori link, vidi odgovor **tog trenutka**, a ne kopiju tvog: bez AI-ja, bez instalacije i bez naloga. **[Otvori jedan: najjači zemljotres u posljednjih 7 dana](https://vochalen.github.io/verge/#r=rZLbbtQwEIZfJfqvXSdZARG-4aIXPECLkFitkNNMDm0Su57JbpdV3h05pexSqrKVkGzJnn_m8xx8wJYCd26EyRXuJ2JZLvjaWkl2lhNpKWEJbmyIJSEbpL2f7B0lrl40b1mSIqnsnj9Bge2WKhisstWHi3x1sfp4nWcmi0tnWfYNCj_cSDD4cn0JBW-DMMz6gN6W1MPgpcegYH0Xg64-X0GhtBwRrYhnk6ZHRz1xw7px2wUtLQxOVE5roird5jpLeRoGG_bpO_3--47oTjfkbtmNUHAeBoN9gELdUR_L8cF5CtIR68E2sc7W7WDWp4Lv7U3M9MQk3UDYKIgt-5hwTVamQPxE5meIR_Z5TCYaYQ5_DHDXRttrzf_V7wPidvUS5QMxjbKc667v4wBzBdl7WlxdeUs3UZ5nBf27hvMBfcd_ha83T4DiBFAcAcULGRTPEPrYl_9LWyZxPnGchpLC68THUZ7PFHr4R47LT3g7UKF2YYBBZYUSO1bJAprned7MPwE)**
+
+Cijeli recept stoji u linku, pa iza njega nema servera. To su podaci, a ne kod: može samo da pročita jednu adresu i da računa. Isti broj stavi na bilo koju stranicu, uvijek svjež:
+
+```html
+<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.22.1/docs/verge.js"></script>
+<verge-answer link="https://vochalen.github.io/verge/#r=…" every="60"></verge-answer>
+```
+
+Verge ne pravi link za adresu u tvojoj mreži, ni za adresu u kojoj je ključ. Neki API-ji ne dozvoljavaju da ih čitaju druge stranice; link tada radi sa `npx verge-lang run "<link>"`. [Više o linkovima](docs/examples.me.md#9-pošalji-odgovor-koji-ostaje-tačan)
+
+### 5. Bez programiranja
 
 ```bash
 npx verge-lang start --lang me
@@ -109,7 +126,7 @@ Otvara se stranica na tvom računaru, gdje povežeš API-je i pitaš. Devet izvo
 
 API-ji koje ovdje povežeš, i oni koji traže ključ, dostupni su i u editoru: koristi `verge-lang mcp` bez adresa.
 
-### 5. Kad se promijeni API koji nije tvoj
+### 6. Kad se promijeni API koji nije tvoj
 
 Pokreni ovo jednom dok sve radi, i ponovo kad nešto prestane:
 
@@ -124,7 +141,7 @@ npx verge-lang changed https://api.example.com/orders --lang me
 
 Redovi sa `!` mogu pokvariti program i tada komanda vraća grešku. Zato može i da [radi svakog jutra u GitHub Actions](docs/examples.me.md#3-saznaj-prije-korisnika) i javi ti prije nego što primijete korisnici.
 
-### 6. Bez ikakvog AI-ja
+### 7. Bez ikakvog AI-ja
 
 Šema iz živog API-ja, i šta ne valja u njegovim podacima:
 
@@ -132,7 +149,7 @@ Redovi sa `!` mogu pokvariti program i tada komanda vraća grešku. Zato može i
 npx verge-lang infer https://api.example.com/orders --to zod
 ```
 
-**[Osam primjera iz prakse](docs/examples.me.md)**, svaki sa onim što kucaš i što dobiješ.
+**[Devet primjera iz prakse](docs/examples.me.md)**, svaki sa onim što kucaš i što dobiješ.
 
 Potreban je [Node.js](https://nodejs.org) 20 ili noviji. Za rad ne treba nijedan drugi paket.
 

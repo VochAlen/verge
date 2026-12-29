@@ -193,7 +193,7 @@ cd apps/data
 npm install && npm run dev
 ```
 
-Stranica se može i besplatno objaviti preko GitHub Pages; vidi [`apps/data`](../apps/data).
+Stranica se može i besplatno objaviti na bilo kom statičkom hostingu; vidi [`apps/data`](../apps/data).
 
 ## Brzina
 

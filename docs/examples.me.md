@@ -14,6 +14,7 @@ Svaki primjer je situacija, šta kucaš i šta dobiješ. API je izmišljena prod
 | [Dva sistema se ne slažu](#6-dva-sistema-se-ne-slažu) | Claude Code sa dvije adrese |
 | [Korisnici traže još jedan filter](#7-korisnici-traže-još-jedan-filter) | polje „Pitaj“ u tvojoj aplikaciji |
 | [Isto pitanje svakog dana](#8-isto-pitanje-svakog-dana) | `save` i `run` |
+| [Neko te pita za neki broj](#9-pošalji-odgovor-koji-ostaje-tačan) | `share` |
 
 ## Instalacija u Claude Code
 
@@ -181,3 +182,28 @@ Pitaj ponovo da ga obnoviš: npx verge-lang save "Koliko narudžbi nije plaćeno
 ```
 
 Recept može da broji, izlista, sabere, nađe prosjek, najveće ili najmanje, ili pročita jednu vrijednost. Ne može da upari zapise iz dva API-ja, da koristi trenutni sat, niti da procjenjuje. Za to svaki put pitaj AI.
+
+## 9. Pošalji odgovor koji ostaje tačan
+
+Broj u poruci zastari čim se nešto promijeni. Umjesto njega pošalji recept:
+
+```bash
+npx verge-lang share neplacene --lang me
+```
+
+- U prijavi greške: „Pada kad je ovo iznad 100“, sa linkom na trenutni broj.
+- U README-u, ili u razgovoru sa timom.
+- U tekstu koji piše AI: link koji svako može otvoriti i provjeriti. U Claude Code-u `save_recipe` vrati i link.
+
+Na tvojoj stranici `<verge-answer>` ispiše broj kao običan tekst, pa izgleda kao tekst oko njega. `every` je u sekundama, najmanje 10. Kad se API ne može pročitati ili se promijenio, pokazuje „–“ a ne stari broj, i dobije atribut `failed`, koji možeš iskoristiti u CSS-u.
+
+```html
+<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.22.1/docs/verge.js"></script>
+<verge-answer link="https://vochalen.github.io/verge/#r=…" every="60"></verge-answer>
+```
+
+**Šta je u linku:** pitanje, adresa, nazivi korišćenih polja, a za polja iz uslova i kratak spisak vrijednosti koje se ponavljaju, npr. statusi. Nema ključa ni odgovora. Ko ima link može ovo da pročita, pa ne šalji ono što niko ne treba da vidi.
+
+**API sa ključem** ne radi na stranici. Drugi mogu da pokrenu link sa svojim ključem, kad povežu taj API sa `npx verge-lang start`. Link nikad ne dobije ključ koji nije povezan baš za tu adresu.
+
+**Tvoja stranica za linkove:** stavi fajlove `index.html` i `page.js` iz `docs/` na bilo koji statički hosting i koristi `--url https://primjer.me/odgovori/`.

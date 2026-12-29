@@ -99,7 +99,24 @@ const { value } = await run(recipes.unpaid);
 
 If the API changes so that the number could be wrong, you get the reason and no number. The recipes are in one small file, without keys, that you can read and commit. [More about recipes](docs/examples.md#8-the-same-question-every-day)
 
-### 4. Without programming
+### 4. Send the answer as a link
+
+```bash
+npx verge-lang share unpaid
+```
+
+Whoever opens the link sees the answer **of that moment**, not a copy of yours: no AI, no installation, no account. **[Open one: the strongest earthquake of the past 7 days](https://vochalen.github.io/verge/#r=rZLbbtQwEIZfJfqvXSdZARG-4aIXPECLkFitkNNMDm0Su57JbpdV3h05pexSqrKVkGzJnn_m8xx8wJYCd26EyRXuJ2JZLvjaWkl2lhNpKWEJbmyIJSEbpL2f7B0lrl40b1mSIqnsnj9Bge2WKhisstWHi3x1sfp4nWcmi0tnWfYNCj_cSDD4cn0JBW-DMMz6gN6W1MPgpcegYH0Xg64-X0GhtBwRrYhnk6ZHRz1xw7px2wUtLQxOVE5roird5jpLeRoGG_bpO_3--47oTjfkbtmNUHAeBoN9gELdUR_L8cF5CtIR68E2sc7W7WDWp4Lv7U3M9MQk3UDYKIgt-5hwTVamQPxE5meIR_Z5TCYaYQ5_DHDXRttrzf_V7wPidvUS5QMxjbKc667v4wBzBdl7WlxdeUs3UZ5nBf27hvMBfcd_ha83T4DiBFAcAcULGRTPEPrYl_9LWyZxPnGchpLC68THUZ7PFHr4R47LT3g7UKF2YYBBZYUSO1bJAprned7MPwE)**
+
+The whole recipe stands in the link, so there is no server behind it. It is data and not code: it can only read one address and count. Put the same figure on any page, always fresh:
+
+```html
+<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.22.1/docs/verge.js"></script>
+<verge-answer link="https://vochalen.github.io/verge/#r=…" every="60"></verge-answer>
+```
+
+Verge does not make a link for an address in your own network or one with a key in it. Some APIs do not let other pages read them; the link then works with `npx verge-lang run "<link>"`. [More about links](docs/examples.md#9-send-an-answer-that-stays-true)
+
+### 5. Without programming
 
 ```bash
 npx verge-lang start
@@ -109,7 +126,7 @@ This opens a page on your computer, where you connect APIs and ask. Nine sources
 
 APIs that you connect here, also those that need a key, are there in your editor too: use `verge-lang mcp` without addresses.
 
-### 5. When an API that is not yours changes
+### 6. When an API that is not yours changes
 
 Run this once while everything works, and again when something does not:
 
@@ -124,7 +141,7 @@ npx verge-lang changed https://api.example.com/orders
 
 Lines with `!` can break a program, and make the command fail. So it can also [run every morning in GitHub Actions](docs/examples.md#3-hear-about-it-before-your-users-do) and tell you before your users do.
 
-### 6. Without any AI
+### 7. Without any AI
 
 A schema out of a live API, and what is wrong with its data:
 
@@ -132,7 +149,7 @@ A schema out of a live API, and what is wrong with its data:
 npx verge-lang infer https://api.example.com/orders --to zod
 ```
 
-**[Eight examples from practice](docs/examples.md)**, each with what you type and what you get.
+**[Nine examples from practice](docs/examples.md)**, each with what you type and what you get.
 
 You need [Node.js](https://nodejs.org) 20 or newer. Verge has no runtime dependencies.
 

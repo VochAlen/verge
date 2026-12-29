@@ -105,7 +105,7 @@ export async function get(api: Pick<Api, "base" | "key">, address: string, signa
     let text = "";
     if (response.body) {
       const decoder = new TextDecoder();
-      for await (const chunk of response.body) { text += decoder.decode(chunk as Uint8Array, { stream: true }); if (text.length > LIMIT) throw new Error("the answer is larger than 5 MB; ask for less"); }
+      for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) { text += decoder.decode(chunk as Uint8Array, { stream: true }); if (text.length > LIMIT) throw new Error("the answer is larger than 5 MB; ask for less"); }
     }
     let data: unknown;
     try { data = JSON.parse(text); } catch { if (response.ok) throw new Error(/^\s*</.test(text) ? "that is a web page, not an API" : "the answer is not JSON"); }

@@ -14,8 +14,6 @@ const OLLAMA = "http://localhost:11434";
 
 export function startServer({ port = 4321, folder = FOLDER, ollamaUrl = OLLAMA, lang = "" as Lang | "" } = {}): Promise<{ url: string; close(): void }> {
   const settings = readSettings(folder);
-  // Sources that were connected before there were descriptions get theirs.
-  for (const a of settings.apis) a.about ??= CATALOG.find((c) => c.url === a.url)?.about;
   const save = () => writeSettings(settings, folder);
   const page = readFileSync(new URL("../../app/index.html", import.meta.url), "utf8");
   /** Other web pages in the same browser must not be able to use this server. */
