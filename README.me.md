@@ -11,6 +11,23 @@ Ne pišeš alat, šemu i opis za svaki API. Zalijepiš jednu adresu, zatim potpu
 > **Ti:** Koje narudžbe nemaju cijenu i koja je najveća?\
 > **Verge:** sazna šta API vraća → pusti AI da napiše zahtjev → broji i poredi po svim zapisima → provjeri odgovor
 
+## Prepusti to malom modelu
+
+Verge nije mali AI. On omogućava da mali AI odgovori na pitanja o živim podacima koja se inače šalju velikom, jer je posao podijeljen:
+
+| Posao | Ko ga radi |
+|---|---|
+| Razumije pitanje | AI, može i mali |
+| Zna činjenice | API, do ovog trenutka |
+| Broji i provjerava | Verge, tačno |
+| Ponavlja sjutra | recept, bez AI-ja |
+
+Veliki model troši snagu i na ono što ne mora: da pamti činjenice i računa napamet. A ono što se ponavlja ne košta više ništa: ako hiljadu ljudi otvori odgovor koji si poslao kao link, model je radio jednom.
+
+Primjer sa običnog računara: na pitanje o najjačem zemljotresu sedmice, model od 3 GB (`qwen3.5:2b`) je odustao, iako je API bio povezan. Sada Verge takvom modelu ostavlja samo izbore koji imaju smisla, i isti model je doveo do tačnog odgovora: 5,8, kod Lorengaua. U svojoj rečenici je i dalje pogriješio stranu svijeta. Recept, koji Verge računa iz podataka, nije. Jedan primjer nije mjerenje, zato postoji [test od 20 pitanja](bench/README.md) koji možeš pokrenuti sa svojim modelom.
+
+Važi za ono što postoji u nekom API-ju i što se može pročitati, izbrojati ili uporediti. Za savjet, pisanje i razmišljanje i dalje treba model koji je u tome dobar.
+
 ## Gdje možeš da ga koristiš
 
 ### 1. Dok programiraš
@@ -110,7 +127,7 @@ Ko god otvori link, vidi odgovor **tog trenutka**, a ne kopiju tvog: bez AI-ja, 
 Cijeli recept stoji u linku, pa iza njega nema servera. To su podaci, a ne kod: može samo da pročita jednu adresu i da računa. Isti broj stavi na bilo koju stranicu, uvijek svjež:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.22.1/docs/verge.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.23.0/docs/verge.js"></script>
 <verge-answer link="https://vochalen.github.io/verge/#r=…" every="60"></verge-answer>
 ```
 

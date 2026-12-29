@@ -198,7 +198,7 @@ npx verge-lang share unpaid
 On your own page, `<verge-answer>` writes the figure as plain text, so it looks like the text around it. `every` is in seconds, at least 10. When the API cannot be read or has changed, it shows "–" and not the old figure, and it has the attribute `failed`, which CSS can use.
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.22.1/docs/verge.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.23.0/docs/verge.js"></script>
 <verge-answer link="https://vochalen.github.io/verge/#r=…" every="60"></verge-answer>
 ```
 

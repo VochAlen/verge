@@ -106,12 +106,14 @@ export function work({ label, op, field, where, show = [] }: Pick<Part, "label" 
 // --- Showing ----------------------------------------------------------------
 
 const cell = (v: unknown): string => (v === null || v === undefined ? "-" : typeof v === "object" ? JSON.stringify(v) : String(v)).replace(new RegExp(CONTROL, "g"), " ");
+/** "place" for "properties.place", unless two of them end the same. */
+export const shortName = (name: string, all: string[]): string => { const last = (s: string) => s.split(".").at(-1)!; return all.filter((x) => last(x) === last(name)).length === 1 ? last(name) : name; };
 /** For a single figure only the figure, so that other programs can read it. */
 export function show(result: RunResult, lang: Lang = "en"): string {
   const none = lang === "me" ? "nema" : "none";
   const several = result.parts.length > 1;
   return result.parts.flatMap((p) => {
-    const rows = (p.records ?? []).map((r) => `  ${Object.entries(r).map(([k, v]) => `${k}: ${cell(v)}`).join(", ")}`);
+    const rows = (p.records ?? []).map((r) => `  ${Object.entries(r).map(([k, v]) => `${shortName(k, Object.keys(r))}: ${cell(v)}`).join(", ")}`);
     if (p.op === "list" && typeof p.value === "number" && p.value > rows.length) rows.push(`  ... ${p.value - rows.length}`);
     return [`${several ? `${p.label}: ` : ""}${p.value === null ? none : cell(p.value)}`, ...rows];
   }).join("\n");

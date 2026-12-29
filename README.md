@@ -11,6 +11,23 @@ You do not write a tool, a schema or a description for each API. Paste one addre
 > **You:** Which orders have no price, and what is the largest one?\
 > **Verge:** finds out what the API returns → lets the AI write the request → counts and compares over all records → checks the answer
 
+## Let a small model do it
+
+Verge is not a small AI. It is what lets a small one answer questions about live data that usually go to a large one, because the work is shared:
+
+| Work | Who does it |
+|---|---|
+| Understands the question | the AI, and a small one can |
+| Knows the facts | the API, up to this moment |
+| Counts and checks | Verge, exactly |
+| Does it again tomorrow | a recipe, without AI |
+
+A large model also spends power on what it need not do: remembering facts, and arithmetic in its head. And what repeats costs nothing more: if a thousand people open an answer that you sent as a link, the model has worked once.
+
+An example from an ordinary computer: asked for the strongest earthquake of the week, a model of 3 GB (`qwen3.5:2b`) refused, although the API was connected. Now Verge leaves such a model only the choices that make sense, and the same one led to the right answer: 5.8, near Lorengau. In its sentence it still got a direction wrong. The recipe, which Verge works out from the data, did not. One example is not a measurement, so there is [a test of 20 questions](bench/README.md) that you can run with your own model.
+
+It works for what an API holds and what can be read, counted or compared. Advice, writing and reasoning still need a model that is good at them.
+
 ## Where you can use it
 
 ### 1. While you program
@@ -110,7 +127,7 @@ Whoever opens the link sees the answer **of that moment**, not a copy of yours: 
 The whole recipe stands in the link, so there is no server behind it. It is data and not code: it can only read one address and count. Put the same figure on any page, always fresh:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.22.1/docs/verge.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.23.0/docs/verge.js"></script>
 <verge-answer link="https://vochalen.github.io/verge/#r=…" every="60"></verge-answer>
 ```
 

@@ -175,7 +175,9 @@ async function derive(reply: Reply, question: string, apis: Api[], load: Load, n
     const fields = op === "list" ? (field ?? "").split(",").map((f) => f.trim()).filter(Boolean) : [];
     if (op === "max" || op === "min" || (op === "list" && fields.length === 0)) {
       const { found } = compute(data, { op, field, where });
-      const telling = leaves((found as Rec[] | undefined)?.[0] ?? {}).filter(([path, v]) => !isMissing(v) && TELLS.test(path.split(".").at(-1)!) && path !== field && String(v).length <= 120).map(([path]) => path);
+      const telling = leaves((found as Rec[] | undefined)?.[0] ?? {}).filter(([path, v]) => !isMissing(v) && TELLS.test(path.split(".").at(-1)!) && path !== field && String(v).length <= 120)
+        // "M 5.8 - 216 km SE of Lorengau" says the place again.
+        .filter(([path, v], _, all) => !all.some(([other, x]) => other !== path && String(x).length >= 5 && String(v).length > String(x).length && String(v).includes(String(x)))).map(([path]) => path);
       // A number of a record says something only when there is no name.
       const names = telling.filter((path) => !/(^|\.)(id|code|sifra|šifra)$/i.test(path));
       fields.push(...(names.length > 0 ? names : telling).slice(0, 3));

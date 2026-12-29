@@ -1,5 +1,5 @@
 import { describe } from "../../data/changed.js";
-import { type Recipe, RecipeError, type RunResult, hostsOf } from "../../bridge/play.js";
+import { type Recipe, RecipeError, type RunResult, hostsOf, shortName } from "../../bridge/play.js";
 import { Blocked, live, open, plain } from "./answer.js";
 
 declare const VERSION: string;
@@ -17,6 +17,9 @@ const code = (text: string) => {
   button.onclick = () => void navigator.clipboard.writeText(text).then(() => { button.textContent = t.copied; setTimeout(() => { button.textContent = t.copy; }, 1500); });
   return el("div", { className: "code" }, el("pre", { textContent: text }), button);
 };
+
+/** A moment with a time zone, in the time of whoever looks. Without a zone it is somebody else's local time, and stays as it is. */
+const nice = (v: unknown): string => (typeof v === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(v) && !Number.isNaN(Date.parse(v)) ? new Date(v).toLocaleString(lang === "me" ? "sr-Latn-ME" : "en-GB", { dateStyle: "long", timeStyle: "short" }) : plain(v));
 
 let recipe: Recipe | undefined, result: RunResult | undefined, failure: unknown, busy = false, turn = 0, when = "";
 
@@ -42,10 +45,10 @@ function draw(): void {
   } else if (result) {
     for (const p of result.parts) {
       if (result.parts.length > 1) answer.append(el("p", { className: "label", textContent: p.label }));
-      const text = p.value === null ? t.none : plain(p.value);
+      const text = p.value === null ? t.none : nice(p.value);
       answer.append(el("p", { className: text.length > 24 ? "figure long" : "figure", textContent: text }));
       const rows = p.records ?? [], heads = [...new Set(rows.flatMap((r) => Object.keys(r)))].slice(0, 10);
-      if (rows.length > 0) answer.append(el("div", { className: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, ...heads.map((h) => el("th", { textContent: heads.filter((x) => x.split(".").at(-1) === h.split(".").at(-1)).length === 1 ? h.split(".").at(-1)! : h })))), el("tbody", {}, ...rows.map((r) => el("tr", {}, ...heads.map((h) => el("td", { textContent: plain(r[h]) }))))))));
+      if (rows.length > 0) answer.append(el("div", { className: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, ...heads.map((h) => el("th", { textContent: shortName(h, heads) })))), el("tbody", {}, ...rows.map((r) => el("tr", {}, ...heads.map((h) => el("td", { textContent: nice(r[h]), title: plain(r[h]) }))))))));
     }
     if (result.warnings.length > 0) answer.append(el("p", { className: "bad", textContent: t.warn }), el("pre", { textContent: describe(result.warnings, lang).join("\n") }));
   }
