@@ -20,6 +20,8 @@ Potreban je [Node.js](https://nodejs.org) 20 ili noviji.
 npx verge-lang start
 ```
 
+Devet izvora bez ključa dodaje se jednim klikom: vrijeme, more, vazduh, mjesta, kursna lista, zemljotresi, države, tehnološke vijesti i npm. Možeš i zalijepiti tekst, npr. ugovor, i pitati o njemu.
+
 **U Claude Code-u:**
 
 ```bash
@@ -32,20 +34,22 @@ claude mcp add --transport stdio verge -- npx -y verge-lang mcp
 { "mcpServers": { "verge": { "command": "npx", "args": ["-y", "verge-lang", "mcp"] } } }
 ```
 
-API-ji koje povežeš na stranici dostupni su i u editoru. Za jedan projekat možeš ih i navesti: `verge-lang mcp https://api.example.com/orders?limit=20`.
+API-ji koje povežeš na stranici dostupni su i u editoru. Za jedan projekat možeš ih i navesti: `verge-lang mcp https://api.example.com/orders`.
 
 **U svom programu:**
 
 ```ts
 import { answer, connect, ollama } from "verge-lang/bridge";
 
-const narudzbe = await connect({ name: "narudžbe", url: "https://api.example.com/orders?limit=20" });
+const narudzbe = await connect({ name: "narudžbe", url: "https://api.example.com/orders" });
 const odgovor = await answer(ollama({ model: "qwen3.5:4b" }), [narudzbe], "Koliko narudžbi nije plaćeno?");
 
 odgovor.text;        // odgovor
 odgovor.steps;       // zahtjevi koje je poslao i šta je stiglo
 odgovor.unconfirmed; // brojevi iz odgovora kojih nema u podacima
 ```
+
+Odgovor važi samo za ono što adresa vrati. Ako u njoj stoji `?limit=20`, ili API šalje stranicu po stranicu, to je tih 20 narudžbi, a ne sve.
 
 ## Šta dobijaš
 
@@ -54,6 +58,9 @@ odgovor.unconfirmed; // brojevi iz odgovora kojih nema u podacima
 | Za svaki API pišeš alat, šemu i opis. | Zalijepiš jednu adresu koja radi. OpenAPI opis pomaže, ali nije obavezan. |
 | Model kaže „oko 17 stepeni“, a ti vjeruješ ili ne. | Svaki broj se traži u onome što je API poslao. Pogrešan se vraća modelu, a ako ostane, dobiješ upozorenje. |
 | „U Tivtu je toplije.“ | Traži se da navede brojeve: 9,8 °C prema −0,4 °C. |
+| Model napamet sabira dugačku listu. | Verge sam broji, sabira i nalazi najveće ili najmanje, i to po svim zapisima koji su stigli. |
+| Trideset API-ja u jednom upitu zbuni mali model. | Prvo izabere nekoliko koji odgovaraju pitanju i vidi samo njih. |
+| Pitaš o ugovoru i nadaš se. | Vidiš mjesto u tekstu i broj reda. Ako toga nema u tekstu, odgovor se odbija. |
 | Model ne zna, a ipak odgovori. | Može reći da API-ji to nemaju, i to se računa kao dobar odgovor. |
 | Jedna narudžba ima `"seats": "3"`, a jedna `-4`. Saznaš tek u produkciji. | `zapis 7, seats: "3" (stigao kao tekst, a ne kao broj)` |
 | Agent sa tvojim ključem mogao bi i da briše. | Samo GET, samo ispod adrese koju si dao. Ključevi nikad ne idu pred model. |
@@ -63,10 +70,10 @@ Za rad ne treba nijedan drugi paket.
 ## Šta ne radi
 
 - **Ne upisuje.** Ne šalje narudžbe i ništa ne mijenja. To je namjerno.
-- **Ne dokazuje da je odgovor tačan.** Dokazuje da brojevi postoje u podacima. Model i dalje može izabrati pogrešan, zato su podaci uvijek vidljivi.
+- **Ne dokazuje da je odgovor tačan.** Dokazuje da brojevi postoje u podacima. Model i dalje može izabrati pogrešan ili tražiti da se izbroji pogrešna stvar, zato su podaci uvijek vidljivi.
 - **Samo JSON.** Za XML i GraphQL postoje bolji alati.
 - **Nije najbolji izbor za veliki API sa dobrim OpenAPI opisom** u koji želiš i da upisuješ. Za to postoje posebni MCP serveri.
-- Izabrani model vidi pitanje i podatke. Povezuj samo API-je kojima vjeruješ: tekst iz jednog mogao bi navesti model da nešto pošalje drugom.
+- Izabrani model vidi pitanje, podatke i tekstove koje zalijepiš. Sa Ollamom na tvom računaru ostaju na njemu. Povezuj samo API-je kojima vjeruješ: tekst iz jednog mogao bi navesti model da nešto pošalje drugom.
 - Ključevi su u `~/.verge/settings.json`, kao običan tekst koji može čitati samo tvoj korisnik.
 
 ## Više

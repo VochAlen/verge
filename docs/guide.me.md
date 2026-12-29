@@ -272,6 +272,22 @@ U Vergeu se piše `Booking.parse(...)`, a u JavaScriptu `Booking.check(...)`. Im
 
 Tipovi ne vide `where` uslove ni razliku između `int` i `float`. Zato podatke spolja uvijek propusti kroz `check`. Tag čija osnova dozvoljava `null` ili `void` u TypeScriptu nije označen.
 
+### Tekstovi i zbirovi
+
+```ts
+import { answer, compute, ollama } from "verge-lang/bridge";
+
+const reply = await answer(ollama({ model: "qwen3.5:4b" }), [], "Kolika je kirija?", {
+  texts: [{ name: "ugovor", text }],
+});
+reply.quote; // { name, line, text }
+
+// Bez AI-ja: po svim zapisima koje adresa vrati
+compute(await (await fetch("https://api.example.com/orders")).json(), { op: "sum", field: "price", where: "status = paid" });
+```
+
+`op` je `count` (broj), `sum` (zbir), `average` (prosjek), `max` ili `min`. Zapisi bez broja u tom polju se preskaču, a `counted` kaže koliko ih je uzeto.
+
 ### AI modeli
 
 Ask fajlovi rade i iz koda: `import { loadTask, runTask, ollama } from "verge-lang/ask"`. Za punu kontrolu, sa ugovorom i svojim pitanjem, služi `verge-lang/ai`.

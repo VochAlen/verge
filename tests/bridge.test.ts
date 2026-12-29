@@ -7,10 +7,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Message, Model } from "../ai.js";
 import { type Api, connect, get, offersFor, resolvePath, shorten } from "../bridge/api.js";
-import { answer, unknownNumbers } from "../bridge/run.js";
+import { answer, unknownNumbers, withoutNow } from "../bridge/run.js";
 import { startServer } from "../bridge/server.js";
 import { createMcp, serveMcp } from "../bridge/mcp.js";
 import { warnings } from "../bridge/warn.js";
+import { compute, readable } from "../bridge/compute.js";
+import { CATALOG } from "../bridge/catalog.js";
 import { PassThrough } from "node:stream";
 
 let api: Server, other: Server, at = "", away = "";
@@ -193,6 +195,7 @@ test("MCP: old and new clients, tools, handles and errors", async () => {
   assert.doesNotMatch(listed, /s3/);
   assert.match((await tool("call_api", { api: "Weather", path: "/v1/weather?city=Bar" }))[1], /^Data d1 from [\s\S]*"max":12\.34/);
   assert.deepEqual(await tool("check_answer", { answer: "Biće 12,3 stepena.", data: ["d1"] }), [false, "Every number is in the data. This does not prove that the right ones were picked."]);
+  assert.match((await tool("compute", { data: "d1", op: "max", field: "max" }))[1], /^Data d2, computed from d1[\s\S]*"result":12\.34/);
   assert.match((await tool("check_answer", { answer: "Biće 17.", data: ["d1"] }))[1], /Not in the data: 17/);
   for (const [name, args, reason] of [["call_api", { api: "x", path: "/" }, /no API named/], ["call_api", { api: "weather", path: "https://evil.com/" }, /must be below/], ["call_api", { api: "weather", path: "/v1/weather" }, /city is required/], ["check_answer", { answer: "1", data: ["d9"] }, /no data d9/]] as const) {
     const [bad, text] = await tool(name, args);
@@ -204,4 +207,83 @@ test("MCP: old and new clients, tools, handles and errors", async () => {
   await served;
   const lines = String(output.read()).trim().split("\n").map((l) => JSON.parse(l));
   assert.ok(lines.some((l) => l.id === 1 && l.result) && lines.some((l) => l.error?.code === -32700));
+});
+
+test("counts, sums and extremes over everything, in the shapes APIs use", () => {
+  const quakes = { metadata: { count: 200 }, features: Array.from({ length: 200 }, (_, i) => ({ type: "Feature", properties: { mag: 4.5 + (i % 30) / 10, place: `p${i}`, tsunami: i % 50 ? 0 : 1 } })) };
+  const max = compute(quakes, { op: "max", field: "mag" });
+  assert.deepEqual([max.result, max.records, (max.found as { properties: { place: string } }[])[0].properties.place], [7.4, 200, "p29"]);
+  for (const field of ["properties.mag", "features.properties.mag", "features[].properties.mag", "MAG"]) assert.equal(compute(quakes, { op: "max", field }).result, 7.4, field);
+  assert.equal(compute(quakes, { op: "count", where: "mag >= 7 and tsunami = 0" }).result, 30);
+  assert.equal(compute(quakes, { op: "count", where: "place contains p19" }).result, 11);
+  const daily = { latitude: 42, daily: { time: ["2026-12-29", "2026-12-30", "2026-12-31"], max: [12.1, 14.5, null], rain: ["0", "8,4", "1"] } };
+  assert.deepEqual(compute(daily, { op: "max", field: "max" }).found, [{ time: "2026-12-30", max: 14.5, rain: "8,4" }]);
+  assert.deepEqual([compute(daily, { op: "sum", field: "max" }).result, compute(daily, { op: "sum", field: "max" }).counted], [26.6, 2]);
+  assert.equal(compute(daily, { op: "count", where: "time > 2026-12-29" }).result, 2);
+  // The World Bank sends [about the answer, [records]].
+  assert.equal(compute([{ page: 1 }, [{ date: "2025", value: 623115 }, { date: "2024", value: null }]], { op: "average", field: "value" }).result, 623115);
+  assert.equal(compute([{ a: 0.1 }, { a: 0.2 }], { op: "sum", field: "a" }).result, 0.3);
+  assert.equal(compute([{ s: "Paid" }, { s: "open" }], { op: "count", where: "s = 'paid'" }).result, 1);
+  assert.equal(compute([{ a: 1 }], { op: "max", field: "a", where: "a > 5" }).result, null);
+  for (const [q, reason] of [[{ op: "max" }, /needs a field/], [{ op: "max", field: "x" }, /no field "x"\. There are: a, b\.c/], [{ op: "count", where: "a" }, /cannot read/], [{ op: "median", field: "a" }, /op must be/]] as const) assert.throws(() => compute([{ a: 1, b: { c: 2 } }], q as never), reason);
+  assert.throws(() => compute("x", { op: "count" }), /no list/);
+});
+test("moments become dates, and nothing else does", () => {
+  assert.deepEqual(readable({ time: 1798474915000, updated_at: 1798474915, created_at_i: 1752554135, dt: 1798474915, n: [{ date: 1798474915000 }] }), { time: "2026-12-28T16:21Z", updated_at: "2026-12-28T16:21Z", created_at_i: "2025-07-15T04:35Z", dt: "2026-12-28T16:21Z", n: [{ date: "2026-12-28T16:21Z" }] });
+  const same = { time: 12, population: 1798474915, processingTimeMS: 1798474915, utc_offset_seconds: 3600, id: 1798474915000, date: "2025", uptime: 5000, runtime: 0.5 };
+  assert.deepEqual(readable(same), same);
+});
+test("Verge computes on the last data, and the result counts as data", async () => {
+  const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat` });
+  const comp = (op: string, field: string | null) => JSON.stringify({ do: "compute", api: null, path: null, op, field, where: null, text: null });
+  const { model, asked } = scripted(comp("max", "max"), call("/v1/weather?city=Bar"), comp("max", "nope"), comp("max", "max"), say("Najviše 12,3."));
+  const r = await answer(model, [w], "?", { now });
+  assert.deepEqual([r.text, r.unconfirmed, r.steps.map((s) => !!s.computed)], ["Najviše 12,3.", [], [false, true]]);
+  assert.match(asked[1].at(-1)!.content, /no data yet/);
+  assert.match(asked[3].at(-1)!.content, /no field "nope"\. There are: date, max, rain/);
+});
+test("with many APIs the model picks first, and can look at the others", async () => {
+  const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat`, about: "weather by city" });
+  const many: Api[] = [...Array.from({ length: 30 }, (_, i) => ({ name: `api${i}`, url: at, base: at, about: `thing ${i}`, offers: [`secret-offer-${i}`] })), w];
+  const { model, asked } = scripted('{"apis":["api3","Weather","api3","none"]}', '{"do":"look","api":"api7"}', call("/v1/weather?city=Bar"), say("Do 12,3."));
+  const r = await answer(model, many, "Kakvo je vrijeme?", { now, history: [{ question: "Ranije?", answer: "Da." }] });
+  assert.equal(r.text, "Do 12,3.");
+  assert.match(asked[0][0].content, /- api29: thing 29\n- weather: weather by city\n\nEarlier question: Ranije\?/);
+  const system = asked[1][0].content;
+  assert.ok(system.includes("secret-offer-3\n") && !system.includes("secret-offer-7") && system.includes("- api7: thing 7"));
+  assert.match(asked[2].at(-1)!.content, /secret-offer-7/);
+  const fallback = scripted("hm", say("?"));
+  await answer(fallback.model, many, "weather please", { now });
+  assert.match(fallback.asked[1][0].content, /## weather/);
+});
+test("a pasted text: quoted, invented, and not there", async () => {
+  const texts = [{ name: "Ugovor", text: "Član 1.\nKirija je 450 eura.\nOtkaz se daje 30 dana ranije." }];
+  const q = (text: string, quote: string | null, act = "answer") => JSON.stringify({ do: act, text, quote });
+  const good = scripted(q("Kirija je 450 eura.", "kirija je 450 eura"));
+  const r = await answer(good.model, [], "Kolika je kirija?", { now, texts });
+  assert.deepEqual([r.from, r.quote, r.unconfirmed], ["text", { name: "Ugovor", line: 2, text: "kirija je 450 eura" }, []]);
+  assert.doesNotMatch(good.asked[0][0].content, /"call"|APIs:/);
+  assert.match(good.asked[0][0].content, /## Ugovor\n<<<\nČlan 1/);
+  const invented = scripted(q("Depozit je 900 eura.", "Depozit je 900 eura"), q("Depozit je dvije kirije.", "Depozit je dvije kirije"), q("To ne piše u ugovoru.", null, "cannot"));
+  const n = await answer(invented.model, [], "Koliki je depozit?", { now, texts });
+  assert.deepEqual([n.from, invented.asked.length], ["none", 3]);
+  assert.match(invented.asked[1].at(-1)!.content, /900 is not in the data/);
+  assert.match(invented.asked[2].at(-1)!.content, /does not stand in a pasted text/);
+  const bareText = await answer(scripted(q("Da.", null), q("Da.", null)).model, [], "?", { now, texts });
+  assert.equal(bareText.from, "model");
+});
+test("the catalogue is complete and unique", () => {
+  for (const c of CATALOG) { assert.ok(new URL(c.url).protocol === "https:" && c.about && c.name.en && c.name.me && c.idea.en && c.idea.me, c.id); assert.ok(c.about.length <= 420, c.id); }
+  for (const key of ["id", "url"] as const) assert.equal(new Set(CATALOG.map((c) => c[key])).size, CATALOG.length);
+});
+
+test("the present date is no excuse for an invented number", async () => {
+  const wrong = (text: string, n: string) => unknownNumbers(withoutNow(text, n), [], []);
+  for (const n of ["2026-12-29T14:17:12.000Z", "Tue Dec 29 2026 14:17:12 GMT+0100", "Tuesday, December 29, 2026 at 14:17", "Tuesday 29 December 2026 at 14:17, Europe/Podgorica"]) {
+    for (const ok of ["Danas je 29.12.2026.", "Danas je 29. 12. 2026.", "Danas, 29. decembra 2026.", "On December 29, 2026", "On 29th December", "2026-12-29", "12/29/2026", "Sada je 14:17."]) assert.deepEqual(wrong(ok, n), [], `${ok} / ${n}`);
+    for (const [bad, found] of [["Biće 12 stepeni.", ["12"]], ["Biće 29 stepeni.", ["29"]], ["Biće 17.", ["17"]], ["Biće 14 stepeni", ["14"]], ["29,12 eura", ["29,12"]]] as const) assert.deepEqual(wrong(bad, n), found, `${bad} / ${n}`);
+  }
+  const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat` });
+  const { model } = scripted(call("/v1/weather?city=Bar"), say("Biće 28 stepeni."), say("Biće 28 stepeni."));
+  assert.deepEqual((await answer(model, [{ ...w }], "?", { now: "2027-01-28T10:00:00Z" })).unconfirmed, ["28"]);
 });

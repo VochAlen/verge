@@ -1,6 +1,6 @@
 {
   "name": "verge-lang",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "description": "Connects any AI to any API, and checks the answer against the data. A page, an MCP server and a library.",
   "keywords": [
     "mcp",

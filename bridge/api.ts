@@ -4,6 +4,8 @@ import { tsShape } from "../data/targets.js";
 
 export interface Api {
   name: string;
+  /** What it is for, in a sentence. Without it, its first lines have to do. */
+  about?: string;
   /** The address the person gave: an example request, or an OpenAPI description. */
   url: string;
   /** Requests may go below this address only. */
@@ -12,26 +14,27 @@ export interface Api {
   offers: string[];
   key?: { value: string; as: "bearer" | "header" | "query"; name?: string };
 }
-export type NewApi = Pick<Api, "name" | "url" | "key">;
+export type NewApi = Pick<Api, "name" | "url" | "key" | "about">;
 
 const LIMIT = 5_000_000;
 type Json = Record<string, any>;
 
 /** Reads an address once and finds out what the API offers. Throws an Error with a plain reason. */
-export async function connect({ name, url, key }: NewApi, signal?: AbortSignal): Promise<Api> {
+export async function connect({ name, url, key, about }: NewApi, signal?: AbortSignal): Promise<Api> {
   const address = new URL(url);
   // A key pasted as part of the address is still a key: the model must not see it.
   const pasted = key?.value ? undefined : [...address.searchParams.keys()].find((k) => /^(api[-_]?key|app_?id|key|token|access[-_]token)$/i.test(k));
   if (pasted) key = { value: address.searchParams.get(pasted)!, as: "query", name: pasted };
   if (!/^https?:$/.test(address.protocol)) throw new Error("not a web address");
   url = withoutKey(address, key).href;
-  const api: Api = { name, url, base: address.origin, offers: [], ...(key?.value ? { key } : {}) };
+  const api: Api = { name, ...(about ? { about } : {}), url, base: address.origin, offers: [], ...(key?.value ? { key } : {}) };
   const data = await get(api, url, signal);
   if (data && typeof data === "object" && ((data as Json).openapi || (data as Json).swagger) && (data as Json).paths) {
     const doc = data as Json;
     const server = doc.servers?.[0]?.url ?? (doc.host ? `${doc.schemes?.[0] ?? address.protocol.slice(0, -1)}://${doc.host}${doc.basePath ?? ""}` : doc.basePath ?? "/");
     api.base = new URL(server, url).href.replace(/\/$/, "");
     api.offers = operations(doc);
+    api.about ??= [doc.info?.title, doc.info?.description].filter(Boolean).join(". ").replace(/\s+/g, " ").slice(0, 200) || undefined;
     if (api.offers.length === 0) throw new Error("the description lists nothing that can be read");
   } else {
     // Without a description, one real request says a lot: its address, and the shape of what comes back.

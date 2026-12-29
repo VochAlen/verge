@@ -249,6 +249,22 @@ Validation reports every problem at once (up to 100), each with its field path.
 
 JSON Schema includes simple `where` rules: `self >= 1`, `self.length <= 9`, and combinations with `&&`. More complex rules are enforced only by the validator.
 
+### Texts and sums
+
+```ts
+import { answer, compute, ollama } from "verge-lang/bridge";
+
+const reply = await answer(ollama({ model: "qwen3.5:4b" }), [], "How much is the rent?", {
+  texts: [{ name: "contract", text }],
+});
+reply.quote; // { name, line, text }
+
+// Without any AI: over all records that the address returns
+compute(await (await fetch("https://api.example.com/orders")).json(), { op: "sum", field: "price", where: "status = paid" });
+```
+
+`op` is `count`, `sum`, `average`, `max` or `min`. A field with no number in some records is skipped there; `counted` says how many were used.
+
 ### AI models
 
 Ask files work in code too: `import { loadTask, runTask, ollama } from "verge-lang/ask"`. For full control, with a contract and your own prompt, there is `verge-lang/ai`.
