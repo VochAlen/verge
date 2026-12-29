@@ -4,64 +4,102 @@
 
 [English](README.md)
 
-**Zalijepi jednu adresu i tvoj AI zna da koristi taj API. Bez pisanja alata, šeme i opisa.**
+**Omogućava da AI čita tvoje API-je. Daš mu adresu i o podacima pitaš običnim riječima.**
 
-Zatim zalijepi potpuno drugačiji API. Tvoj AI sada zna da koristi oba, i dalje bez ijednog reda koda, i to u istom odgovoru.
+Ne pišeš alat, šemu i opis za svaki API. Zalijepiš jednu adresu, zatim potpuno drugačiju, i AI zna da koristi obje, čak i u istom odgovoru. Verge samo čita, a brojeve iz odgovora provjerava prema onome što je API poslao.
 
-U Claude Code-u, sa dva tvoja API-ja:
+> **Ti:** Koje narudžbe nemaju cijenu i koja je najveća?\
+> **Verge:** sazna šta API vraća → pusti AI da napiše zahtjev → broji i poredi po svim zapisima → provjeri odgovor
+
+## Gdje možeš da ga koristiš
+
+### 1. Dok programiraš
+
+Claude Code ili Cursor vidi šta tvoj API stvarno vraća, umjesto da pogađa nazive polja.
 
 ```bash
 claude mcp add --transport stdio verge -- npx -y verge-lang mcp https://api.example.com/orders https://api.other.com/v1/stock
 ```
 
-Sada pitaj običnim riječima. Verge sam sazna šta koji API vraća, pusti AI da napiše zahtjeve i provjeri brojeve iz odgovora prema podacima.
+Zatim pitaj, bez kopiranja JSON-a u chat:
+
+- „Koje narudžbe nemaju cijenu?“
+- „Napiši TypeScript tip za ovaj odgovor.“
+- „Zašto se zbir na ovoj stranici ne slaže sa API-jem?“
+- „Šta je naručeno, a nema ga na zalihama?“ Za ovo su potrebna oba API-ja.
+
+Usput prijavi i zapise koji odskaču od ostalih: `zapis 7, seats: "3" (stigao kao tekst, a ne kao broj)`.
+
+<details><summary>Cursor</summary>
+
+U `.cursor/mcp.json`:
+
+```json
+{ "mcpServers": { "verge": { "command": "npx", "args": ["-y", "verge-lang", "mcp", "https://api.example.com/orders"] } } }
+```
+
+</details>
+
+### 2. U svojoj aplikaciji
+
+Većina aplikacija ima API i ekrane pune filtera. Dodaj im jedno polje „Pitaj“. Uz Next.js, ovo je cijela serverska strana:
+
+```bash
+npm install verge-lang
+```
+
+```ts
+// app/api/ask/route.ts
+import { answer, connect, openai } from "verge-lang/bridge";
+
+const model = openai({
+  url: "https://openrouter.ai/api/v1",
+  model: "naziv-modela",
+  key: process.env.OPENROUTER_KEY,
+});
+
+export async function POST(request: Request) {
+  const { question } = await request.json();
+  const orders = await connect({
+    name: "orders",
+    url: "https://my-app.com/api/orders",
+    // Token prijavljenog korisnika, da niko ne može pitati o tuđim podacima.
+    key: { as: "bearer", value: request.headers.get("authorization")?.replace("Bearer ", "") ?? "" },
+  });
+  const reply = await answer(model, [orders], question, { lang: "me" });
+  return Response.json({ text: reply.text, unconfirmed: reply.unconfirmed }); // brojevi kojih nema u podacima
+}
+```
+
+„Koji tenderi za IT opremu ističu ove sedmice i koji je najveći?“ postaje jedna rečenica umjesto pet filtera. Jedno pitanje je obično dva do četiri poziva modela, pa odgovor traje nekoliko sekundi. Ako umjesto `openai(...)` staviš `ollama({ model: "qwen3.5:4b" })`, pitanje i podaci ne idu nijednom modelu sa strane.
+
+Odgovor važi samo za ono što adresa vrati. Ako API šalje stranicu po stranicu, to je jedna stranica, a ne sve.
+
+### 3. Bez programiranja
+
+```bash
+npx verge-lang start --lang me
+```
+
+Otvara se stranica na tvom računaru, gdje povežeš API-je i pitaš. Devet izvora bez ključa dodaje se jednim klikom: vrijeme, more, vazduh, mjesta, kursna lista, zemljotresi, države, tehnološke vijesti i npm. Možeš i zalijepiti tekst, npr. ugovor, i pitati o njemu. Radi sa [Ollamom](https://ollama.com) ili bilo kojim modelom iza adrese u OpenAI stilu, npr. OpenRouter.
+
+API-ji koje ovdje povežeš, i oni koji traže ključ, dostupni su i u editoru: koristi `verge-lang mcp` bez adresa.
+
+### 4. Bez ikakvog AI-ja
+
+Šema iz živog API-ja, i šta ne valja u njegovim podacima:
+
+```bash
+npx verge-lang infer https://api.example.com/orders --to zod
+```
+
+Potreban je [Node.js](https://nodejs.org) 20 ili noviji. Za rad ne treba nijedan drugi paket.
 
 ## Stvaran odgovor
 
 ![Dva stvarna odgovora, na crnogorskom i na engleskom, na pitanje: Koji je bio najjači zemljotres ove sedmice? Jačine 5,8, 216 km jugoistočno od Lorengaua, Papua Nova Gvineja, 27. decembra 2026. Izvor: earthquake.usgs.gov](assets/example.png)
 
 Adresa je vratila 92 zemljotresa. Model, i to besplatan, vidio je prvih 6; najjači među njima bio je 5,3 i to bi bio njegov odgovor. Umjesto toga je tražio da Verge izračuna po svih 92. Za ovaj API niko nije pisao kod: Verge je dobio njegovu adresu i jednu rečenicu o njemu.
-
-## Probaj
-
-Potreban je [Node.js](https://nodejs.org) 20 ili noviji.
-
-**Kao stranica na tvom računaru**, sa [Ollamom](https://ollama.com) ili bilo kojim modelom iza adrese u OpenAI stilu, npr. OpenRouter:
-
-```bash
-npx verge-lang start
-```
-
-Devet izvora bez ključa dodaje se jednim klikom: vrijeme, more, vazduh, mjesta, kursna lista, zemljotresi, države, tehnološke vijesti i npm. Možeš i zalijepiti tekst, npr. ugovor, i pitati o njemu.
-
-**U Claude Code-u**, sa API-jima koje si povezao na stranici, i onima koji traže ključ:
-
-```bash
-claude mcp add --transport stdio verge -- npx -y verge-lang mcp
-```
-
-**U Cursoru**, u `.cursor/mcp.json`:
-
-```json
-{ "mcpServers": { "verge": { "command": "npx", "args": ["-y", "verge-lang", "mcp"] } } }
-```
-
-Adrese možeš i navesti iza `mcp`, kao u prvom primjeru. Tada se koriste samo one.
-
-**U svom programu:**
-
-```ts
-import { answer, connect, ollama } from "verge-lang/bridge";
-
-const narudzbe = await connect({ name: "narudžbe", url: "https://api.example.com/orders" });
-const odgovor = await answer(ollama({ model: "qwen3.5:4b" }), [narudzbe], "Koliko narudžbi nije plaćeno?");
-
-odgovor.text;        // odgovor
-odgovor.steps;       // zahtjevi koje je poslao i šta je stiglo
-odgovor.unconfirmed; // brojevi iz odgovora kojih nema u podacima
-```
-
-Odgovor važi samo za ono što adresa vrati. Ako u njoj stoji `?limit=20`, ili API šalje stranicu po stranicu, to je tih 20 narudžbi, a ne sve.
 
 ## Šta dobijaš
 
@@ -77,8 +115,6 @@ Odgovor važi samo za ono što adresa vrati. Ako u njoj stoji `?limit=20`, ili A
 | Model ne zna, a ipak odgovori. | Može reći da API-ji to nemaju, i to se računa kao dobar odgovor. |
 | Jedna narudžba ima `"seats": "3"`, a jedna `-4`. Saznaš tek u produkciji. | `zapis 7, seats: "3" (stigao kao tekst, a ne kao broj)` |
 | Agent sa tvojim ključem mogao bi i da briše. | Samo GET, samo ispod adrese koju si dao. Ključevi nikad ne idu pred model. |
-
-Za rad ne treba nijedan drugi paket.
 
 ## Šta ne radi
 

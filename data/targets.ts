@@ -13,7 +13,7 @@ export type Target = (typeof TARGETS)[number];
 
 /** How the values of a column are written in the source. */
 type Written =
-  | { as: "native"; strays?: string[] }
+  | { as: "native" }
   /** Text that `Number()` reads correctly, such as "12.50". */
   | { as: "plain text" }
   | { as: "yes or no"; yes: string[]; no: string[] }
@@ -21,6 +21,8 @@ type Written =
   | { as: "own way"; example: string };
 
 interface Field { name: string; rule: Rule; written: Written; note?: string;
+  /** Values of the other type, which the result refuses: 3 where the rest say "3". */
+  strays: unknown[];
   /** JSON that says "" where it could say null. */
   blank: boolean }
 
@@ -35,7 +37,8 @@ export function writeTarget(target: Target, table: Table, rules: Rule[], fits: b
     if (rule.skip || c === -1) return [];
     const values: unknown[] = [];
     table.rows.forEach((r, i) => { if (fits[i] && !isMissing(r[c])) values.push(r[c]); });
-    return [{ name: table.columns[c].name, rule, written: howWritten(values, rule, formats), note: notes?.get(rule.field), blank: table.kind === "json" && !rule.required && table.rows.some((r) => typeof r[c] === "string" && isMissing(r[c])) }];
+    const written = howWritten(values, rule, formats);
+    return [{ name: table.columns[c].name, rule, written, strays: [...new Set(values.filter((v) => isStray(v, rule, written)))], note: notes?.get(rule.field), blank: table.kind === "json" && !rule.required && table.rows.some((r) => typeof r[c] === "string" && isMissing(r[c])) }];
   });
   const text = table.kind !== "json"; // a missing cell of a CSV file is "", not null
   const around = table.whole && shapeAround(table.whole.data, table.whole.path);
@@ -47,8 +50,8 @@ export function writeTarget(target: Target, table: Table, rules: Rule[], fits: b
 function howWritten(values: unknown[], rule: Rule, formats: Formats): Written {
   const texts = values.filter((v) => typeof v === "string");
   const usesText = rule.kind !== "string" && rule.kind !== "email" && rule.kind !== "nested";
-  // A few texts among real numbers are a mistake of the source, not its way of writing.
-  if (usesText && texts.length > 0 && texts.length * 2 < values.length) return { as: "native", strays: [...new Set(texts)] };
+  // Fewer texts than real numbers are a mistake of the source, not its way of writing.
+  if (usesText && texts.length > 0 && texts.length * 2 <= values.length) return { as: "native" };
   if (texts.length === 0 || rule.kind === "string" || rule.kind === "email" || rule.kind === "nested") return { as: "native" };
   if (rule.kind === "bool") {
     const seen = [...new Set(texts)];
@@ -61,10 +64,29 @@ function howWritten(values: unknown[], rule: Rule, formats: Formats): Written {
   return odd !== undefined ? { as: "own way", example: odd } : { as: "plain text" };
 }
 
+/** Whether a value has another type than the written result asks for. */
+function isStray(v: unknown, rule: Rule, w: Written): boolean {
+  if (rule.kind === "nested") return false;
+  const text = rule.kind === "string" || rule.kind === "email" || isDate(rule) || w.as !== "native";
+  return text !== (typeof v === "string");
+}
+
+/** For each row: does the written result accept the types it came with? `fits` as in `writeTarget`. */
+export function acceptsAsIs(table: Table, rules: Rule[], fits: boolean[], formats: Formats): boolean[] {
+  const result = [...fits];
+  for (const rule of rules) {
+    const c = table.columns.findIndex((x) => x.field === rule.field);
+    if (rule.skip || c === -1) continue;
+    const written = howWritten(table.rows.flatMap((r, i) => (fits[i] && !isMissing(r[c]) ? [r[c]] : [])), rule, formats);
+    table.rows.forEach((r, i) => { if (!isMissing(r[c]) && isStray(r[c], rule, written)) result[i] = false; });
+  }
+  return result;
+}
+
 const str = (s: string): string => JSON.stringify(s);
 const key = (s: string): string => (/^[A-Za-z_$][\w$]*$/.test(s) && s !== "__proto__" ? s : s === "__proto__" ? '["__proto__"]' : str(s));
 const comment = (s: string): string => `  // ${s.replace(/\s+/g, " ")}`;
-const stray = (w: Written): string[] => (w.as === "native" && w.strays ? [comment(`Sometimes arrives as text: ${w.strays.slice(0, 3).map(str).join(", ")}. This refuses it.`)] : []);
+const stray = (list: unknown[]): string[] => (list.length > 0 ? [comment(`Sometimes arrives as ${typeof list[0] === "string" ? "text" : `a ${typeof list[0]}`}: ${list.slice(0, 3).map((v) => JSON.stringify(v)).join(", ")}. This refuses it.`)] : []);
 const hint = (example: string): string => comment(`Written as ${str(example)}, so it stays text here. \`verge clean\` turns it into a plain value.`);
 
 const isNumber = (r: Rule): boolean => r.kind === "int" || r.kind === "float";
@@ -81,10 +103,10 @@ function layout(open: string, parts: string[], close: string, indent: string, se
 }
 
 function zod(fields: Field[], text: boolean, bare: boolean, around?: Shape): string {
-  const lines = fields.flatMap(({ name, rule, written, note, blank }) => {
+  const lines = fields.flatMap(({ name, rule, written, strays, note, blank }) => {
     let type = zodValue(rule, written);
     if (!rule.required) type = text ? (rule.kind === "string" && rule.choices.length === 0 ? "z.string()" : `z.preprocess((v) => (v === "" ? null : v), ${type}.nullish())`) : blank ? (rule.kind === "string" && rule.choices.length === 0 ? "z.string().nullish()" : `z.union([z.literal(""), ${type}]).nullish()`) : `${type}.nullish()`;
-    return [...(note ? [comment(note)] : []), ...stray(written), ...(written.as === "own way" ? [hint(written.example)] : []), `  ${key(name)}: ${type},`];
+    return [...(note ? [comment(note)] : []), ...stray(strays), ...(written.as === "own way" ? [hint(written.example)] : []), `  ${key(name)}: ${type},`];
   });
   const row = bare && fields.length > 0 ? [...lines.slice(0, -1).map((l) => l.trim()), `export const Row = ${lines[lines.length - 1].trim().replace(/^value: /, "").replace(/,$/, "")};`] : ["export const Row = z.object({", ...lines, "});"];
   const body = around ? ["", "// The whole answer. One wrong row refuses all of it.", `export const Body = ${zodShape(around, "")};`, "export type Body = z.infer<typeof Body>;"] : [];
@@ -126,14 +148,14 @@ function zodShape(s: Shape, indent: string): string {
 // --- TypeScript -------------------------------------------------------------
 
 function typescript(fields: Field[], text: boolean, bare: boolean, around?: Shape): string {
-  const lines = fields.flatMap(({ name, rule, written, note, blank }) => {
+  const lines = fields.flatMap(({ name, rule, written, strays, note, blank }) => {
     const choices = rule.kind === "string" && rule.choices.length > 0;
     const type = rule.kind === "nested" ? (rule.shape ? tsShape(rule.shape, "  ") : "unknown")
       : choices ? rule.choices.map(str).join(" | ")
       : written.as === "yes or no" ? [...written.yes, ...written.no].map(str).join(" | ")
       : written.as !== "native" || !(isNumber(rule) || rule.kind === "bool") ? "string" : rule.kind === "bool" ? "boolean" : "number";
     const empty = rule.required ? "" : text ? (type === "string" ? "" : ' | ""') : `${blank && type !== "string" ? ' | ""' : ""} | null`;
-    return [...(note ? [comment(note)] : []), ...stray(written), `  ${key(name)}${rule.required || text ? "" : "?"}: ${type}${empty};`];
+    return [...(note ? [comment(note)] : []), ...stray(strays), `  ${key(name)}${rule.required || text ? "" : "?"}: ${type}${empty};`];
   });
   const row = bare && fields.length > 0 ? [...lines.slice(0, -1).map((l) => l.trim()), `export type Row = ${lines[lines.length - 1].trim().replace(/^value\??: /, "")}`] : ["export interface Row {", ...lines, "}"];
   return ["// Proposed by Verge from sample data. Review it: the sample may not show everything.", ...row, ...(around ? ["", "/** The whole answer. */", `export type Body = ${tsShape(around, "")};`] : []), ""].join("\n");

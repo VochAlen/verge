@@ -7,7 +7,7 @@ import { Checked, Contract, loadContract } from "./data/check.js";
 import { explain } from "./data/explain.js";
 import { Rule, proposeRules, writeContract } from "./data/rules.js";
 import { ReadError, Table, decode, readText } from "./data/table.js";
-import { Target, writeTarget } from "./data/targets.js";
+import { Target, acceptsAsIs, writeTarget } from "./data/targets.js";
 import { Detected, detectFormats } from "./data/tidy.js";
 import { writeCsv, writeJson } from "./data/write.js";
 
@@ -28,9 +28,13 @@ async function infer(o: DataOptions): Promise<number> {
   const checked = table.rows.map((r) => contract.check(r, table, formats));
   const notes = explain(table, rules, checked, formats, o.lang);
   const texts = new Map([...notes].map(([field, n]) => [field, n.text]));
-  const text = o.to ? writeTarget(o.to, table, rules, checked.map((c) => c.problems.length === 0), formats, texts) : writeContract(rules, o.lang, texts);
+  const fits = checked.map((c) => c.problems.length === 0);
+  // A schema sees the data before any tidying, so "12" is not the number 12 to it.
+  const accepted = o.to ? acceptsAsIs(table, rules, fits, formats) : fits;
+  const text = o.to ? writeTarget(o.to, table, rules, fits, formats, texts) : writeContract(rules, o.lang, texts);
   if (o.out) { writeFileSync(resolve(o.out), text); console.error(o.out); } else process.stdout.write(text);
-  console.error(o.t("Rows that fit: {0}. Rows that do not: {1}.", count(checked, true), count(checked, false)));
+  const good = accepted.filter(Boolean).length;
+  console.error(o.t("Rows that fit: {0}. Rows that do not: {1}.", good, accepted.length - good));
   return 0;
 }
 

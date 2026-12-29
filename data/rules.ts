@@ -53,7 +53,7 @@ export function proposeRule(field: string, cells: unknown[], formats: Formats): 
 
   const texts = values.filter((v): v is string => typeof v === "string").map((v) => v.trim());
   // "007" and "+382 67" are codes, and version "1.10" is not 1.1: reading them as numbers would destroy them.
-  const code = /version/i.test(field) || texts.some((s) => /^0\d/.test(s) || /^\+\d/.test(s) || /^\d{16,}$/.test(s));
+  const code = (texts.length > 0 && /version/i.test(field)) || texts.some((s) => /^0\d/.test(s) || /^\+\d/.test(s) || /^\d{16,}$/.test(s));
   if (!code) {
     const numbers = values.map((v) => (typeof v === "number" ? v : typeof v === "string" ? readNumber(v, formats.decimal) : undefined)).filter((n) => n !== undefined);
     if (most(numbers.length)) {

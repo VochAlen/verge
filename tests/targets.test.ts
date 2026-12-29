@@ -10,7 +10,7 @@ import { loadContract } from "../data/check.js";
 import { explain } from "../data/explain.js";
 import { proposeRules, writeContract, type Rule } from "../data/rules.js";
 import { readText } from "../data/table.js";
-import { writeTarget } from "../data/targets.js";
+import { acceptsAsIs, writeTarget } from "../data/targets.js";
 import { detectFormats } from "../data/tidy.js";
 
 const root = resolve(fileURLToPath(import.meta.url), "../../..");
@@ -138,4 +138,22 @@ test("the shapes in which APIs answer", async () => {
   // An empty text is how some APIs say "nothing".
   await answer(many(20, (i) => ({ id: i, nick: i % 2 ? "" : `x${i}`, site: i % 3 ? "" : null, mail: i % 2 ? "" : `a${i}@x.me`, size: i % 2 ? "" : i % 4 ? "big" : "small", count: i % 2 ? "" : i })));
   assert.doesNotMatch((await answer([{ _id: "zod@4.1.0" }])).zodText, /email/);
+});
+
+test("a number that came as text is not counted as fitting, in either direction", () => {
+  const cases: [unknown[], number, RegExp][] = [
+    [[10, "11"], 1, /Sometimes arrives as text: "11"/],
+    [[10, 11, 12, "13"], 3, /Sometimes arrives as text: "13"/],
+    [["10", "11", "12", 13], 3, /Sometimes arrives as a number: 13/],
+    [["10", "11"], 2, /z\.string\(\)/],
+    [["007", "008", "009", 7], 3, /Sometimes arrives as a number: 7/],
+  ];
+  for (const [prices, good, text] of cases) {
+    const table = readText(JSON.stringify(prices.map((price) => ({ price }))));
+    const found = detectFormats(table), rules = proposeRules(table, found), fits = prices.map(() => true);
+    assert.equal(acceptsAsIs(table, rules, fits, found).filter(Boolean).length, good, JSON.stringify(prices));
+    assert.match(writeTarget("zod", table, rules, fits, found), text);
+  }
+  const versions = readText(JSON.stringify([1, 2, 3].map((version) => ({ version }))));
+  assert.match(writeTarget("zod", versions, proposeRules(versions, detectFormats(versions)), [true, true, true], detectFormats(versions)), /version: z\.int/);
 });

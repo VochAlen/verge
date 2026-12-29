@@ -4,64 +4,102 @@
 
 [Crnogorski](README.me.md)
 
-**Paste one address, and your AI can use that API. No tool, schema or description to write.**
+**Lets an AI read your APIs. You give it an address, and you can ask about the data in plain words.**
 
-Then paste a completely different API. Your AI can now use both, still without a line of code, and in the same answer.
+You do not write a tool, a schema or a description for each API. Paste one address, then a completely different one, and the AI can use both, even in the same answer. Verge only reads, and it checks the numbers in the answer against what the API sent.
 
-In Claude Code, with two APIs of your own:
+> **You:** Which orders have no price, and what is the largest one?\
+> **Verge:** finds out what the API returns → lets the AI write the request → counts and compares over all records → checks the answer
+
+## Where you can use it
+
+### 1. While you program
+
+Claude Code or Cursor sees what your API really returns, instead of guessing the names of fields.
 
 ```bash
 claude mcp add --transport stdio verge -- npx -y verge-lang mcp https://api.example.com/orders https://api.other.com/v1/stock
 ```
 
-Now ask in plain words. Verge finds out what each API returns, lets the AI write the requests, and checks the numbers in the answer against the data.
+Then ask, without copying JSON into a chat:
+
+- "Which orders have no price?"
+- "Write a TypeScript type for this answer."
+- "Why does the total on this page not match the API?"
+- "Which items were ordered, but are not in stock?" That one needs both APIs.
+
+It also points out records that do not fit the others: `record 7, seats: "3" (arrived as text, not as a number)`.
+
+<details><summary>Cursor</summary>
+
+In `.cursor/mcp.json`:
+
+```json
+{ "mcpServers": { "verge": { "command": "npx", "args": ["-y", "verge-lang", "mcp", "https://api.example.com/orders"] } } }
+```
+
+</details>
+
+### 2. In your own app
+
+Most apps have an API and screens full of filters. Add one "Ask" field to them. With Next.js, this is the whole server side:
+
+```bash
+npm install verge-lang
+```
+
+```ts
+// app/api/ask/route.ts
+import { answer, connect, openai } from "verge-lang/bridge";
+
+const model = openai({
+  url: "https://openrouter.ai/api/v1",
+  model: "the-name-of-a-model",
+  key: process.env.OPENROUTER_KEY,
+});
+
+export async function POST(request: Request) {
+  const { question } = await request.json();
+  const orders = await connect({
+    name: "orders",
+    url: "https://my-app.com/api/orders",
+    // The signed-in user's own token, so that nobody can ask about someone else's data.
+    key: { as: "bearer", value: request.headers.get("authorization")?.replace("Bearer ", "") ?? "" },
+  });
+  const reply = await answer(model, [orders], question);
+  return Response.json({ text: reply.text, unconfirmed: reply.unconfirmed }); // numbers that are not in the data
+}
+```
+
+"Which tenders for IT equipment close this week, and which is the largest?" becomes one sentence instead of five filters. A question usually takes two to four calls to the model, so an answer takes seconds. With `ollama({ model: "qwen3.5:4b" })` in place of `openai(...)`, the question and the data are not sent to any outside model.
+
+An answer covers only what the address returns. If the API sends one page at a time, that is one page and not everything.
+
+### 3. Without programming
+
+```bash
+npx verge-lang start
+```
+
+This opens a page on your computer, where you connect APIs and ask. Nine sources that need no key are one click away: weather, sea, air, places, exchange rates, earthquakes, countries, tech news and npm. You can also paste a text, such as a contract, and ask about it. It works with [Ollama](https://ollama.com), or any model behind an OpenAI-style address, such as OpenRouter.
+
+APIs that you connect here, also those that need a key, are there in your editor too: use `verge-lang mcp` without addresses.
+
+### 4. Without any AI
+
+A schema out of a live API, and what is wrong with its data:
+
+```bash
+npx verge-lang infer https://api.example.com/orders --to zod
+```
+
+You need [Node.js](https://nodejs.org) 20 or newer. Verge has no runtime dependencies.
 
 ## A real answer
 
 ![Two real answers, one in Montenegrin and one in English, to the question: What was the strongest earthquake this week? Magnitude 5.8, 216 km southeast of Lorengau, Papua New Guinea, on 27 December 2026 at 21:29 UTC. Source: earthquake.usgs.gov](assets/example.png)
 
 The address returned 92 earthquakes. The model, a free one, was shown the first 6; the strongest of those was 5.3, and that would have been its answer. Instead it asked Verge to work it out over all 92. Nobody wrote code for this API: Verge was given its address and one sentence about it.
-
-## Try it
-
-You need [Node.js](https://nodejs.org) 20 or newer.
-
-**As a page on your computer**, with [Ollama](https://ollama.com) or any model behind an OpenAI-style address, such as OpenRouter:
-
-```bash
-npx verge-lang start
-```
-
-Nine sources that need no key are one click away: weather, sea, air, places, exchange rates, earthquakes, countries, tech news and npm. You can also paste a text, such as a contract, and ask about it.
-
-**In Claude Code**, with the APIs that you connected on the page, also those that need a key:
-
-```bash
-claude mcp add --transport stdio verge -- npx -y verge-lang mcp
-```
-
-**In Cursor**, in `.cursor/mcp.json`:
-
-```json
-{ "mcpServers": { "verge": { "command": "npx", "args": ["-y", "verge-lang", "mcp"] } } }
-```
-
-You can also name the addresses after `mcp`, as in the first example. Then only those are used.
-
-**In your own program:**
-
-```ts
-import { answer, connect, ollama } from "verge-lang/bridge";
-
-const orders = await connect({ name: "orders", url: "https://api.example.com/orders" });
-const reply = await answer(ollama({ model: "qwen3.5:4b" }), [orders], "How many orders are unpaid?");
-
-reply.text;        // the answer
-reply.steps;       // the requests it sent, and what came back
-reply.unconfirmed; // numbers in the answer that are not in the data
-```
-
-The answer covers only what the address returns. With `?limit=20` in it, or an API that sends one page at a time, that is those 20 orders and not all of them.
 
 ## What you gain
 
@@ -77,8 +115,6 @@ The answer covers only what the address returns. With `?limit=20` in it, or an A
 | The model does not know, and answers anyway. | It can say that the APIs do not have it, and that counts as a good answer. |
 | One order has `"seats": "3"` and one has `-4`. You find out in production. | `record 7, seats: "3" (arrived as text, not as a number)` |
 | An agent with your key could also delete. | Only GET, only below the address you gave. Keys are never put in front of the model. |
-
-It has no runtime dependencies.
 
 ## What it does not do
 

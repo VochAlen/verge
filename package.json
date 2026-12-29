@@ -1,7 +1,7 @@
 {
   "name": "verge-lang",
-  "version": "1.19.0",
-  "description": "Connects any AI to any API, and checks the answer against the data. A page, an MCP server and a library.",
+  "version": "1.19.1",
+  "description": "Lets an AI read your APIs: paste an address and ask about the data in plain words. No tools or schemas to write. MCP server, library and local page.",
   "keywords": [
     "mcp",
     "mcp-server",
