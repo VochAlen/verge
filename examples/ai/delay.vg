@@ -1,0 +1,8 @@
+// What we want to know from a free-text message about a late flight.
+// The texts after "else" go back to the model when its answer is rejected.
+
+schema type Delay {
+  flight: string where self.length >= 3 && self.length <= 8 else "flight must be a flight number, for example JU682"
+  minutes: int where self >= 0 && self <= 1440 else "minutes must be a whole number from 0 to 1440"
+  reason: Option<string>
+}

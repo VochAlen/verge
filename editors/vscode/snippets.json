@@ -1,0 +1,22 @@
+{
+  "Schema": {
+    "prefix": "schema",
+    "body": ["schema type ${1:Name} {", "  ${2:field}: ${3:string}$0", "}"],
+    "description": "A checked data shape"
+  },
+  "Rule with a message": {
+    "prefix": "where",
+    "body": "where ${1:self > 0} else \"${2:Message}\"",
+    "description": "A rule on a schema field"
+  },
+  "Tagged union": {
+    "prefix": "union",
+    "body": ["type ${1:Name} =", "  | ${2:First}", "  | ${3:Second}(${4:value}: ${5:int})$0"],
+    "description": "A type with several variants"
+  },
+  "Function with an error": {
+    "prefix": "fnr",
+    "body": ["fn ${1:name}(${2:input}: ${3:Raw}) -> ${4:int} ! ${5:string} {", "  $0", "}"],
+    "description": "A function that returns a Result"
+  }
+}

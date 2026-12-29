@@ -1,0 +1,21 @@
+// The one place that says what a booking is. The form, the API route and
+// the TypeScript types all come from this file, and so do the messages.
+
+type Fare =
+  | Economy
+  | Business(lounge: bool)
+
+schema type Booking {
+  name: string where self.trim().length >= 2 else "Enter at least 2 characters."
+  email: string where self.length >= 5 else "Enter an email address."
+  seats: int where self >= 1 && self <= 9 else "Choose 1 to 9 seats."
+  fare: Fare
+}
+
+fn price(b: Booking) -> float {
+  let perSeat = match b.fare {
+    Economy => 89.0,
+    Business(lounge) => if lounge { 285.0 } else { 240.0 }
+  }
+  perSeat * b.seats
+}

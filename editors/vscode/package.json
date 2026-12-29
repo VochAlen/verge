@@ -1,0 +1,54 @@
+{
+  "name": "verge-language",
+  "displayName": "Verge",
+  "description": "Syntax colors and live errors for Verge (.vg) contracts",
+  "version": "0.1.0",
+  "publisher": "alen-vocanec",
+  "license": "MIT",
+  "icon": "images/logo.png",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Programming Languages", "Linters"],
+  "keywords": ["verge", "schema", "validation", "typescript"],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "verge",
+        "aliases": ["Verge"],
+        "extensions": [".vg"],
+        "configuration": "./language-configuration.json",
+        "icon": { "light": "./images/file.svg", "dark": "./images/file.svg" }
+      }
+    ],
+    "grammars": [{ "language": "verge", "scopeName": "source.verge", "path": "./syntaxes/verge.tmLanguage.json" }],
+    "snippets": [{ "language": "verge", "path": "./snippets.json" }],
+    "configuration": {
+      "title": "Verge",
+      "properties": {
+        "verge.language": {
+          "type": "string",
+          "enum": ["en", "me"],
+          "enumDescriptions": ["English", "Crnogorski"],
+          "default": "en",
+          "description": "Language of error messages."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/extension.cjs",
+    "typecheck": "tsc -p .",
+    "test": "npm run typecheck && node --test test.mjs",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository -o verge-language.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "1.90.0",
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0",
+    "vscode-oniguruma": "^2.0.0",
+    "vscode-textmate": "^9.0.0"
+  }
+}

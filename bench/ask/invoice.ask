@@ -1,0 +1,9 @@
+ask "Read this invoice."
+
+answer {
+  seller: string from source
+  number: string from source
+  date: Date from source
+  total: float from source where self > 0 else "the amount to pay, tax included, above zero"
+  due: Option<Date> from source
+}

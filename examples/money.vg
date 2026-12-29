@@ -1,0 +1,6 @@
+schema type Money {
+  amount: float where self >= 0
+  currency: string where self.length == 3
+}
+
+fn total(price: Money, count: int) -> float { price.amount * count }

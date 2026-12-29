@@ -1,0 +1,77 @@
+<img src="assets/logo.svg" alt="" width="64">
+
+# Verge
+
+[Crnogorski](README.me.md)
+
+**Connects any AI to any API, and checks the answer against the data.**
+
+![A real answer. Question, in Montenegrin: what is the sea temperature and how high are the waves? Answer: 14.9 °C and 0.04 m. Below it, the request that Verge sent and the JSON that came back.](assets/example.png)
+
+Verge had one address of a weather API and one of a marine API. Nobody wrote code for either. It picked the right one, wrote the request itself, and showed where the numbers come from.
+
+## Try it
+
+You need [Node.js](https://nodejs.org) 20 or newer.
+
+**As a page on your computer**, with [Ollama](https://ollama.com) or any model behind an OpenAI-style address, such as OpenRouter:
+
+```bash
+npx verge-lang start
+```
+
+**In Claude Code:**
+
+```bash
+claude mcp add --transport stdio verge -- npx -y verge-lang mcp
+```
+
+**In Cursor**, in `.cursor/mcp.json`:
+
+```json
+{ "mcpServers": { "verge": { "command": "npx", "args": ["-y", "verge-lang", "mcp"] } } }
+```
+
+APIs that you connect on the page are there in your editor too. For one project, you can name them instead: `verge-lang mcp https://api.example.com/orders?limit=20`.
+
+**In your own program:**
+
+```ts
+import { answer, connect, ollama } from "verge-lang/bridge";
+
+const orders = await connect({ name: "orders", url: "https://api.example.com/orders?limit=20" });
+const reply = await answer(ollama({ model: "qwen3.5:4b" }), [orders], "How many orders are unpaid?");
+
+reply.text;        // the answer
+reply.steps;       // the requests it sent, and what came back
+reply.unconfirmed; // numbers in the answer that are not in the data
+```
+
+## What you gain
+
+| Without Verge | With Verge |
+|---|---|
+| You write a tool, a schema and a description for each API. | You paste one address that works. An OpenAPI description helps, but is not needed. |
+| The model says "about 17 degrees", and you believe it or not. | Each number is looked up in what the API sent. A wrong one goes back to the model; if it stays, you are warned. |
+| "It is warmer in Tivat." | It is asked to give the figures: 9.8 °C against −0.4 °C. |
+| The model does not know, and answers anyway. | It can say that the APIs do not have it, and that counts as a good answer. |
+| One order has `"seats": "3"` and one has `-4`. You find out in production. | `record 7, seats: "3" (arrived as text, not as a number)` |
+| An agent with your key could also delete. | Only GET, only below the address you gave. Keys are never put in front of the model. |
+
+It has no runtime dependencies.
+
+## What it does not do
+
+- **It does not write.** No orders, no changes. That is on purpose.
+- **It does not prove that an answer is right.** It proves that the numbers are in the data. The model can still pick the wrong one, so the data is always shown.
+- **Only JSON.** For XML and GraphQL there are better tools.
+- **It is not the strongest choice for a large API with a good OpenAPI description** that you also want to write to. There are MCP servers made for that.
+- The model you choose sees the question and the data. Connect only APIs you trust: text from one could mislead a model into sending something to another.
+- Keys are kept in `~/.verge/settings.json` as plain text, readable by your user only.
+
+## More
+
+- [Guide](docs/guide.md): data out of a text, Zod schemas from an API, cleaning tables, contracts, Next.js
+- [Verge Ask](standard/README.md): a draft standard for what counts as an answer
+
+[MIT](LICENSE) · made by Alen Vočanec in Tivat

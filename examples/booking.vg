@@ -1,0 +1,33 @@
+import { Money, total } from "./money"
+export { Money } from "./money"
+
+tag BookingId = string
+
+type Status =
+  | Confirmed
+  | Waitlisted(position: int)
+  | Cancelled(reason: string, refund: Money)
+
+schema type Booking {
+  id: BookingId
+  email: string where self.length >= 3
+  seats: int where self > 0 && self <= 9
+  price: Money
+  note: Option<string>
+  status: Status
+}
+
+// Raw comes from outside (JSON, req.body) and cannot be used before it is checked.
+fn summary(input: Raw) -> string ! string {
+  let b = Booking.parse(input)?
+  let state = match b.status {
+    Confirmed => "confirmed",
+    Waitlisted(p) => "waiting list, number " + p.toString(),
+    Cancelled(c) => "cancelled: " + c.reason
+  }
+  b.id.value + ": " + state + ", total " + total(b.price, b.seats).toString()
+}
+
+fn doubled(xs: Array<int>) -> Array<int> {
+  xs.filter(x => x > 0).map(x => x * 2)
+}

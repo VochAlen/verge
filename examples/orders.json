@@ -1,0 +1,95 @@
+{
+  "count": 10,
+  "orders": [
+    {
+      "id": 1041,
+      "customer": "Ana Perović",
+      "email": "ana@example.com",
+      "seats": 2,
+      "status": "paid",
+      "created": "2026-11-03T08:12:00Z",
+      "coupon": null
+    },
+    {
+      "id": 1042,
+      "customer": "Marko Vuković",
+      "email": "marko@example.com",
+      "seats": 9,
+      "status": "paid",
+      "created": "2026-11-03T09:40:00Z",
+      "coupon": "FALL"
+    },
+    {
+      "id": 1043,
+      "customer": "Jelena Ilić",
+      "email": "jelena@example.com",
+      "seats": 4,
+      "status": "open",
+      "created": "2026-11-04T07:05:00Z",
+      "coupon": null
+    },
+    {
+      "id": 1044,
+      "customer": "Ivan Kovač",
+      "email": "",
+      "seats": 1,
+      "status": "paid",
+      "created": "2026-11-04T10:31:00Z",
+      "coupon": null
+    },
+    {
+      "id": 1045,
+      "customer": "Sara Nikolić",
+      "email": "sara@example.com",
+      "seats": "3",
+      "status": "open",
+      "created": "2026-11-05T12:00:00Z",
+      "coupon": null
+    },
+    {
+      "id": 1046,
+      "customer": "Luka Babić",
+      "email": "luka@example.com",
+      "seats": 3,
+      "status": "paid",
+      "created": "2026-11-05T15:22:00Z",
+      "coupon": "FALL"
+    },
+    {
+      "id": 1047,
+      "customer": "Nina Horvat",
+      "email": "nina@example.com",
+      "seats": 5,
+      "status": "paid",
+      "created": "2026-11-31T08:00:00Z",
+      "coupon": null
+    },
+    {
+      "id": 1048,
+      "customer": "Maja Savić",
+      "email": "maja@example.com",
+      "seats": 2,
+      "status": "open",
+      "created": "2026-11-07T11:45:00Z",
+      "coupon": null
+    },
+    {
+      "id": 1049,
+      "customer": "Vuk Tomić",
+      "email": "vuk@example.com",
+      "seats": -6,
+      "status": "paid",
+      "created": "2026-11-07T16:09:00Z",
+      "coupon": null
+    },
+    {
+      "id": 1050,
+      "customer": "Ema Novak",
+      "email": "ema@example.com",
+      "seats": 1,
+      "status": "paid",
+      "created": "2026-11-08T09:18:00Z",
+      "coupon": null
+    }
+  ]
+}

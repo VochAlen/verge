@@ -1,0 +1,15 @@
+# Copy to .github/workflows/check-data.yml in your project.
+# Every change to the table is checked against the rules, and a mistake stops the merge.
+name: Check data
+on:
+  pull_request:
+    paths: ["data/**"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes verge-lang@1 clean data/orders.csv data/orders.vg -o /tmp/clean.csv

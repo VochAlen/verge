@@ -1,0 +1,15 @@
+// What we want to know from an invoice, whoever wrote it.
+ask "Read this invoice."
+
+answer {
+  seller: string from source
+  number: string from source
+  date: Date from source
+  total: float from source where self > 0 else "the amount to pay, tax included, above zero"
+  due: Option<Date> from source
+  kind: string where self == "goods" || self == "service" else "goods or service"
+}
+
+example "Marina Bar d.o.o.\nRačun br. 118/26\nDatum: 04.09.2026.\nKafa 3 x 1,80   5,40\nUkupno za uplatu: 5,40 EUR" gives {
+  seller: "Marina Bar d.o.o.", number: "118/26", date: "2026-09-04", total: 5.4, due: null, kind: "goods"
+}

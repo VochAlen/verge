@@ -1,0 +1,23 @@
+node_modules/
+dist/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+/*.mjs
+/*.d.mts
+/examples/*.js
+/examples/*.d.ts
+/examples/ai/*.js
+/examples/ai/*.d.ts
+*.tgz
+/examples/nextjs/generated/
+# written by next dev
+/examples/nextjs/AGENTS.md
+/examples/nextjs/CLAUDE.md
+*.vsix
+/apps/data/dist-single/
+/bench/order.js
+/bench/order.d.ts
+*-clean.csv
+*-clean.json
+ask-results.json

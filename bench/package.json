@@ -1,0 +1,7 @@
+{
+  "name": "verge-bench",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node ../dist/cli.js build order.vg && node bench.mjs" },
+  "dependencies": { "ajv": "^8.0.0", "arktype": "^2.0.0", "valibot": "^1.0.0", "zod": "^4.0.0" }
+}

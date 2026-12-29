@@ -1,0 +1,13 @@
+schema type Item {
+  sku: string where self.length >= 3
+  quantity: int where self >= 1 && self <= 99
+  price: float where self >= 0
+}
+
+schema type Order {
+  id: string where self.length > 0
+  email: string where self.length >= 5
+  paid: bool
+  note: Option<string>
+  items: NonEmpty<Item>
+}

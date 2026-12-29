@@ -1,0 +1,120 @@
+/** An API as Verge knows it: where it is, what it offers, and how to call it safely. */
+import { shapeOf } from "../data/rules.js";
+import { tsShape } from "../data/targets.js";
+
+export interface Api {
+  name: string;
+  /** The address the person gave: an example request, or an OpenAPI description. */
+  url: string;
+  /** Requests may go below this address only. */
+  base: string;
+  /** What the model is told. */
+  offers: string[];
+  key?: { value: string; as: "bearer" | "header" | "query"; name?: string };
+}
+export type NewApi = Pick<Api, "name" | "url" | "key">;
+
+const LIMIT = 5_000_000;
+type Json = Record<string, any>;
+
+/** Reads an address once and finds out what the API offers. Throws an Error with a plain reason. */
+export async function connect({ name, url, key }: NewApi, signal?: AbortSignal): Promise<Api> {
+  const address = new URL(url);
+  // A key pasted as part of the address is still a key: the model must not see it.
+  const pasted = key?.value ? undefined : [...address.searchParams.keys()].find((k) => /^(api[-_]?key|app_?id|key|token|access[-_]token)$/i.test(k));
+  if (pasted) key = { value: address.searchParams.get(pasted)!, as: "query", name: pasted };
+  if (!/^https?:$/.test(address.protocol)) throw new Error("not a web address");
+  url = withoutKey(address, key).href;
+  const api: Api = { name, url, base: address.origin, offers: [], ...(key?.value ? { key } : {}) };
+  const data = await get(api, url, signal);
+  if (data && typeof data === "object" && ((data as Json).openapi || (data as Json).swagger) && (data as Json).paths) {
+    const doc = data as Json;
+    const server = doc.servers?.[0]?.url ?? (doc.host ? `${doc.schemes?.[0] ?? address.protocol.slice(0, -1)}://${doc.host}${doc.basePath ?? ""}` : doc.basePath ?? "/");
+    api.base = new URL(server, url).href.replace(/\/$/, "");
+    api.offers = operations(doc);
+    if (api.offers.length === 0) throw new Error("the description lists nothing that can be read");
+  } else {
+    // Without a description, one real request says a lot: its address, and the shape of what comes back.
+    api.offers = [`Example that works: ${withoutKey(address, key).pathname}${withoutKey(address, key).search}`, `It returns: ${tsShape(shapeOf([data]), "").slice(0, 3000)}`];
+  }
+  return api;
+}
+
+function withoutKey(address: URL, key: Api["key"]): URL {
+  const copy = new URL(address);
+  if (key?.as === "query") copy.searchParams.delete(key.name || "apikey");
+  return copy;
+}
+
+function operations(doc: Json): string[] {
+  const at = (v: Json | undefined): Json => (typeof v?.$ref === "string" ? v.$ref.replace(/^#\//, "").split("/").reduce((d: any, k: string) => d?.[k.replace(/~1/g, "/").replace(/~0/g, "~")], doc) ?? {} : v ?? {});
+  return Object.entries(doc.paths as Json).flatMap(([path, item]: [string, any]) => {
+    if (!item?.get) return [];
+    const params = [...(item.parameters ?? []), ...(item.get.parameters ?? [])].map(at).filter((p) => p.in === "query" || p.in === "path")
+      .map((p) => { const s = at(p.schema); const values = s.enum ?? at(s.items).enum ?? p.enum; return `${p.name}${p.required ? " (required)" : ""}${values ? `: ${values.slice(0, 12).join("|")}` : p.description ? `: ${String(p.description).replace(/\s+/g, " ").slice(0, 100)}` : ""}`; });
+    return [`GET ${path} - ${String(item.get.summary ?? item.get.description ?? "").replace(/\s+/g, " ").slice(0, 160)}${params.length ? ` [${params.join("; ")}]` : ""}`];
+  });
+}
+
+/** A big API offers hundreds of things. The ones that share words with the question come first. */
+export function offersFor(api: Api, question: string, most = 40): string[] {
+  if (api.offers.length <= most) return api.offers;
+  const words = question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  const score = (s: string) => words.filter((w) => s.toLowerCase().includes(w.slice(0, 6))).length;
+  return api.offers.map((o, i) => ({ o, i, n: score(o) })).sort((a, b) => b.n - a.n || a.i - b.i).slice(0, most).sort((a, b) => a.i - b.i).map((x) => x.o);
+}
+
+/** The full address for what the model asks for, or an error. It cannot leave the API it was given. */
+export function resolvePath(api: Api, path: string): string {
+  const base = new URL(api.base);
+  const root = base.pathname.replace(/\/$/, "");
+  const full = /^https?:\/\//i.test(path) ? new URL(path) : new URL(base.origin + (root && !path.startsWith(`${root}/`) ? root : "") + (path.startsWith("/") ? "" : "/") + path);
+  if (full.origin !== base.origin || (root && full.pathname !== root && !full.pathname.startsWith(`${root}/`)) || full.username || full.password) throw new Error(`the address must be below ${api.base}`);
+  full.hash = "";
+  return full.href;
+}
+
+/** Only reads (GET), only from the API itself, and never sends its key anywhere else. */
+export async function get(api: Pick<Api, "base" | "key">, address: string, signal?: AbortSignal): Promise<unknown> {
+  const origin = new URL(address).origin;
+  let url = new URL(address);
+  const headers: Record<string, string> = { accept: "application/json", "user-agent": "verge" };
+  const { key } = api;
+  if (key?.as === "bearer") headers.authorization = `Bearer ${key.value}`;
+  if (key?.as === "header") headers[key.name || "x-api-key"] = key.value;
+  const time = AbortSignal.timeout(20_000);
+  for (let hops = 0; ; hops++) {
+    if (key?.as === "query") url.searchParams.set(key.name || "apikey", key.value);
+    const response = await fetch(url, { headers, redirect: "manual", signal: signal ? AbortSignal.any([signal, time]) : time }).catch((e: unknown) => { throw new Error(time.aborted ? "no answer within 20 seconds" : `cannot be reached (${((e as Error).cause as Error | undefined)?.message ?? (e as Error).message})`); });
+    const next = response.headers.get("location");
+    if (response.status >= 300 && response.status < 400 && next) {
+      url = new URL(next, url);
+      if (url.origin !== origin) throw new Error(`it has moved to ${url.origin}; add that address instead`);
+      if (hops === 3) throw new Error("it redirects in circles");
+      continue;
+    }
+    let text = "";
+    if (response.body) {
+      const decoder = new TextDecoder();
+      for await (const chunk of response.body) { text += decoder.decode(chunk as Uint8Array, { stream: true }); if (text.length > LIMIT) throw new Error("the answer is larger than 5 MB; ask for less"); }
+    }
+    let data: unknown;
+    try { data = JSON.parse(text); } catch { if (response.ok) throw new Error(/^\s*</.test(text) ? "that is a web page, not an API" : "the answer is not JSON"); }
+    if (!response.ok) throw new Error(`${response.status === 401 || response.status === 403 ? "the key is missing or wrong" : "refused"} (${response.status}${text && !/^\s*</.test(text) ? `: ${text.replace(/\s+/g, " ").slice(0, 300)}` : ""})`);
+    return data;
+  }
+}
+
+/** Fits data into a small model: long lists and texts are cut, and it is said where. */
+export function shorten(data: unknown, room = 8000): { text: string; cut: boolean } {
+  const whole = JSON.stringify(data) ?? "null";
+  if (whole.length <= room) return { text: whole, cut: false };
+  for (let most = 100; most >= 1; most = Math.floor(most / 2)) {
+    const text = JSON.stringify(data, (_, v) => (Array.isArray(v) && v.length > most ? [...v.slice(0, most), `... ${v.length - most} more`] : typeof v === "string" && v.length > 300 ? `${v.slice(0, 300)}...` : v));
+    if (text.length <= room) return { text, cut: true };
+  }
+  return { text: `${whole.slice(0, room)}...`, cut: true };
+}
+
+/** Some servers repeat the key in what they send. */
+export const hideKey = (api: Pick<Api, "key">, text: string): string => (api.key && api.key.value.length >= 6 ? text.replaceAll(api.key.value, "***") : text);

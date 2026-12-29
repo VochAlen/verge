@@ -1,0 +1,315 @@
+[
+  {
+    "name": "complete, with the place of each value",
+    "task": "ask \"Read the note.\"\nanswer {\n  name: string from source\n  amount: float from source where self > 0 else \"above zero\"\n  day: Date from source\n  phone: Option<string> from source\n}",
+    "source": "Ana Perović paid 1.250,50 EUR on 3. novembar 2026.\nAnastasija paid 7 EUR.",
+    "answers": [
+      "{\"name\": \"Ana Perović\", \"amount\": 1250.5, \"day\": \"2026-11-03\", \"phone\": null}"
+    ],
+    "expect": {
+      "status": "complete",
+      "answer": {
+        "name": "Ana Perović",
+        "amount": 1250.5,
+        "day": "2026-11-03",
+        "phone": null
+      },
+      "missing": [],
+      "problems": [],
+      "attempts": 1,
+      "lines": {
+        "name": 1,
+        "amount": 1,
+        "day": 1
+      }
+    }
+  },
+  {
+    "name": "a field that is left out is the same as null",
+    "task": "ask \"Read the note.\"\nanswer {\n  name: string from source\n  amount: float from source where self > 0 else \"above zero\"\n  day: Date from source\n  phone: Option<string> from source\n}",
+    "source": "Ana Perović paid 1.250,50 EUR on 3. novembar 2026.\nAnastasija paid 7 EUR.",
+    "answers": [
+      "{\"name\": \"Ana Perović\", \"amount\": 1250.5, \"day\": \"2026-11-03\"}"
+    ],
+    "expect": {
+      "status": "complete",
+      "answer": {
+        "name": "Ana Perović",
+        "amount": 1250.5,
+        "day": "2026-11-03",
+        "phone": null
+      },
+      "missing": [],
+      "problems": [],
+      "attempts": 1
+    }
+  },
+  {
+    "name": "white space and letter case do not matter",
+    "task": "ask \"Read the note.\"\nanswer {\n  name: string from source\n  amount: float from source where self > 0 else \"above zero\"\n  day: Date from source\n  phone: Option<string> from source\n}",
+    "source": "Ana Perović paid 1.250,50 EUR on 3. novembar 2026.\nAnastasija paid 7 EUR.",
+    "answers": [
+      "{\"name\": \"ANA   PEROVIĆ\", \"amount\": 1250.5, \"day\": \"2026-11-03\", \"phone\": null}"
+    ],
+    "expect": {
+      "status": "complete",
+      "answer": {
+        "name": "ANA   PEROVIĆ",
+        "amount": 1250.5,
+        "day": "2026-11-03",
+        "phone": null
+      },
+      "missing": [],
+      "problems": [],
+      "attempts": 1
+    }
+  },
+  {
+    "name": "null in a required field ends without another try",
+    "task": "ask \"Read the note.\"\nanswer {\n  name: string from source\n  amount: float from source where self > 0 else \"above zero\"\n  day: Date from source\n  phone: Option<string> from source\n}",
+    "source": "Ana Perović paid 1.250,50 EUR on 3. novembar 2026.\nAnastasija paid 7 EUR.",
+    "answers": [
+      "{\"name\": \"Ana Perović\", \"amount\": 1250.5, \"day\": null, \"phone\": null}"
+    ],
+    "expect": {
+      "status": "incomplete",
+      "answer": {
+        "name": "Ana Perović",
+        "amount": 1250.5,
+        "phone": null
+      },
+      "missing": [
+        "day"
+      ],
+      "problems": [],
+      "attempts": 1
+    }
+  },
+  {
+    "name": "an empty text means null",
+    "task": "ask \"Read the note.\"\nanswer {\n  name: string from source\n  amount: float from source where self > 0 else \"above zero\"\n  day: Date from source\n  phone: Option<string> from source\n}",
+    "source": "Ana Perović paid 1.250,50 EUR on 3. novembar 2026.\nAnastasija paid 7 EUR.",
+    "answers": [
+      "{\"name\": \"\", \"amount\": 1250.5, \"day\": \"2026-11-03\", \"phone\": null}"
+    ],
+    "expect": {
+      "status": "incomplete",
+      "answer": {
+        "amount": 1250.5,
+        "day": "2026-11-03",
+        "phone": null
+      },
+      "missing": [
+        "name"
+      ],
+      "problems": [],
+      "attempts": 1
+    }
+  },
+  {
+    "name": "an invented value is sent back",
+    "task": "ask \"Read the note.\"\nanswer {\n  name: string from source\n  amount: float from source where self > 0 else \"above zero\"\n  day: Date from source\n  phone: Option<string> from source\n}",
+    "source": "Ana Perović paid 1.250,50 EUR on 3. novembar 2026.\nAnastasija paid 7 EUR.",
+    "answers": [
+      "{\"name\": \"Ana Perović\", \"amount\": 1520.5, \"day\": \"2026-11-03\", \"phone\": null}",
+      "{\"name\": \"Ana Perović\", \"amount\": 1250.5, \"day\": \"2026-11-03\", \"phone\": null}"
+    ],
+    "expect": {
+      "status": "complete",
+      "answer": {
+        "name": "Ana Perović",
+        "amount": 1250.5,
+        "day": "2026-11-03",
+        "phone": null
+      },
+      "missing": [],
+      "problems": [],
+      "attempts": 2
+    }
+  },
+  {
+    "name": "an invented optional value is sent back too",
+    "task": "ask \"Read the note.\"\nanswer {\n  name: string from source\n  amount: float from source where self > 0 else \"above zero\"\n  day: Date from source\n  phone: Option<string> from source\n}",
+    "source": "Ana Perović paid 1.250,50 EUR on 3. novembar 2026.\nAnastasija paid 7 EUR.",
+    "answers": [
+      "{\"name\": \"Ana Perović\", \"amount\": 1250.5, \"day\": \"2026-11-03\", \"phone\": \"069 111 222\"}",
+      "{\"name\": \"Ana Perović\", \"amount\": 1250.5, \"day\": \"2026-11-03\", \"phone\": null}"
+    ],
+    "expect": {
+      "status": "complete",
+      "answer": {
+        "name": "Ana Perović",
+        "amount": 1250.5,
+        "day": "2026-11-03",
+        "phone": null
+      },
+      "missing": [],
+      "problems": [],
+      "attempts": 2
+    }
+  },
+  {
+    "name": "invented, then admitted",
+    "task": "ask \"Read the note.\"\nanswer {\n  name: string from source\n  amount: float from source where self > 0 else \"above zero\"\n  day: Date from source\n  phone: Option<string> from source\n}",
+    "source": "Ana Perović paid 1.250,50 EUR on 3. novembar 2026.\nAnastasija paid 7 EUR.",
+    "answers": [
+      "{\"name\": \"Ana Perović\", \"amount\": 1250.5, \"day\": \"2026-11-04\", \"phone\": null}",
+      "{\"name\": \"Ana Perović\", \"amount\": 1250.5, \"day\": null, \"phone\": null}"
+    ],
+    "expect": {
+      "status": "incomplete",
+      "answer": {
+        "name": "Ana Perović",
+        "amount": 1250.5,
+        "phone": null
+      },
+      "missing": [
+        "day"
+      ],
+      "problems": [],
+      "attempts": 2
+    }
+  },
+  {
+    "name": "still wrong after the last try",
+    "task": "ask \"Read the note.\"\nanswer {\n  name: string from source\n  amount: float from source where self > 0 else \"above zero\"\n  day: Date from source\n  phone: Option<string> from source\n}",
+    "source": "Ana Perović paid 1.250,50 EUR on 3. novembar 2026.\nAnastasija paid 7 EUR.",
+    "answers": [
+      "{\"name\": \"Ana Perović\", \"amount\": -1, \"day\": \"2026-11-03\", \"phone\": null}",
+      "{\"name\": \"Ana Perović\", \"amount\": -1, \"day\": \"2026-11-03\", \"phone\": null}",
+      "{\"name\": \"Ana Perović\", \"amount\": -1, \"day\": \"2026-11-03\", \"phone\": null}"
+    ],
+    "expect": {
+      "status": "rejected",
+      "answer": {
+        "name": "Ana Perović",
+        "day": "2026-11-03",
+        "phone": null
+      },
+      "missing": [],
+      "problems": [
+        "amount"
+      ],
+      "attempts": 3
+    }
+  },
+  {
+    "name": "a part of a word is not the word",
+    "task": "ask \"Read the note.\"\nanswer {\n  name: string from source\n  amount: float from source where self > 0 else \"above zero\"\n  day: Date from source\n  phone: Option<string> from source\n}",
+    "source": "Ana Perović paid 1.250,50 EUR on 3. novembar 2026.\nAnastasija paid 7 EUR.",
+    "answers": [
+      "{\"name\": \"Ana P\", \"amount\": 1250.5, \"day\": \"2026-11-03\", \"phone\": null}",
+      "{\"name\": \"Ana P\", \"amount\": 1250.5, \"day\": \"2026-11-03\", \"phone\": null}",
+      "{\"name\": \"Ana P\", \"amount\": 1250.5, \"day\": \"2026-11-03\", \"phone\": null}"
+    ],
+    "expect": {
+      "status": "rejected",
+      "answer": {
+        "amount": 1250.5,
+        "day": "2026-11-03",
+        "phone": null
+      },
+      "missing": [],
+      "problems": [
+        "name"
+      ],
+      "attempts": 3
+    }
+  },
+  {
+    "name": "a date that does not exist",
+    "task": "ask \"Read the note.\"\nanswer {\n  name: string from source\n  amount: float from source where self > 0 else \"above zero\"\n  day: Date from source\n  phone: Option<string> from source\n}",
+    "source": "Ana Perović paid 1.250,50 EUR on 3. novembar 2026.\nAnastasija paid 7 EUR.",
+    "answers": [
+      "{\"name\": \"Ana Perović\", \"amount\": 1250.5, \"day\": \"2026-02-30\", \"phone\": null}",
+      "{\"name\": \"Ana Perović\", \"amount\": 1250.5, \"day\": \"2026-02-30\", \"phone\": null}",
+      "{\"name\": \"Ana Perović\", \"amount\": 1250.5, \"day\": \"2026-02-30\", \"phone\": null}"
+    ],
+    "expect": {
+      "status": "rejected",
+      "answer": {
+        "name": "Ana Perović",
+        "amount": 1250.5,
+        "phone": null
+      },
+      "missing": [],
+      "problems": [
+        "day"
+      ],
+      "attempts": 3
+    }
+  },
+  {
+    "name": "not JSON, then JSON in a code block",
+    "task": "ask \"Read the note.\"\nanswer {\n  name: string from source\n  amount: float from source where self > 0 else \"above zero\"\n  day: Date from source\n  phone: Option<string> from source\n}",
+    "source": "Ana Perović paid 1.250,50 EUR on 3. novembar 2026.\nAnastasija paid 7 EUR.",
+    "answers": [
+      "Sure! The name is Ana.",
+      "```json\n{\"name\": \"Ana Perović\", \"amount\": 1250.5, \"day\": \"2026-11-03\", \"phone\": null}\n```"
+    ],
+    "expect": {
+      "status": "complete",
+      "answer": {
+        "name": "Ana Perović",
+        "amount": 1250.5,
+        "day": "2026-11-03",
+        "phone": null
+      },
+      "missing": [],
+      "problems": [],
+      "attempts": 2
+    }
+  },
+  {
+    "name": "lists are checked item by item",
+    "task": "ask \"Who paid?\"\nanswer {\n  who: Array<string> from source\n  sums: Array<int> from source\n}",
+    "source": "Ana 5\nIva 7",
+    "answers": [
+      "{\"who\": [\"Ana\", \"Ivo\"], \"sums\": [5, 7]}",
+      "{\"who\": [\"Ana\", \"Iva\"], \"sums\": [5, 7]}"
+    ],
+    "expect": {
+      "status": "complete",
+      "answer": {
+        "who": [
+          "Ana",
+          "Iva"
+        ],
+        "sums": [
+          5,
+          7
+        ]
+      },
+      "missing": [],
+      "problems": [],
+      "attempts": 2,
+      "lines": {
+        "who": [
+          1,
+          2
+        ],
+        "sums": [
+          1,
+          2
+        ]
+      }
+    }
+  },
+  {
+    "name": "a value without from source may be worked out",
+    "task": "ask \"How does the writer feel?\"\nanswer { mood: string where self == \"angry\" || self == \"calm\" else \"angry or calm\" }",
+    "source": "This is the third time I am asking!",
+    "answers": [
+      "{\"mood\": \"angry\"}"
+    ],
+    "expect": {
+      "status": "complete",
+      "answer": {
+        "mood": "angry"
+      },
+      "missing": [],
+      "problems": [],
+      "attempts": 1
+    }
+  }
+]

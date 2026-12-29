@@ -1,0 +1,92 @@
+{
+  "name": "verge-lang",
+  "version": "1.17.0",
+  "description": "Connects any AI to any API, and checks the answer against the data. A page, an MCP server and a library.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "api",
+    "openapi",
+    "llm",
+    "ai",
+    "structured-output",
+    "ollama",
+    "grounding",
+    "zod",
+    "schema",
+    "validation",
+    "csv",
+    "json",
+    "data-quality",
+    "typescript",
+    "json-schema",
+    "infer",
+    "codegen"
+  ],
+  "license": "MIT",
+  "author": "Alen Vočanec",
+  "type": "module",
+  "main": "dist/driver.js",
+  "types": "dist/driver.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/driver.d.ts",
+      "default": "./dist/driver.js"
+    },
+    "./ai": {
+      "types": "./dist/ai.d.ts",
+      "default": "./dist/ai.js"
+    },
+    "./ask": {
+      "types": "./dist/ask/index.d.ts",
+      "default": "./dist/ask/index.js"
+    },
+    "./bridge": {
+      "types": "./dist/bridge/index.d.ts",
+      "default": "./dist/bridge/index.js"
+    }
+  },
+  "bin": {
+    "verge-lang": "dist/cli.js",
+    "verge": "dist/cli.js"
+  },
+  "files": [
+    "app",
+    "dist",
+    "!dist/tests",
+    "!dist/targets-*",
+    "standard",
+    "README.me.md",
+    "docs",
+    "assets/example.png",
+    "assets/logo.svg"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node -e \"import('node:fs').then((fs) => fs.rmSync('dist', { recursive: true, force: true }))\" && tsc && node -e \"import('node:fs').then((fs) => fs.chmodSync('dist/cli.js', 0o755))\"",
+    "test": "tsc && node --test dist/tests/compiler.test.js dist/tests/ai.test.js dist/tests/ask.test.js dist/tests/bridge.test.js dist/tests/data.test.js dist/tests/fast.test.js dist/tests/targets.test.js",
+    "prepublishOnly": "npm test && npm run build"
+  },
+  "devDependencies": {
+    "@standard-schema/spec": "^1.1.0",
+    "@types/node": "^22.0.0",
+    "ajv": "^8.21.0",
+    "ajv-formats": "^3.0.1",
+    "typescript": "^5.7.0",
+    "zod": "^4.6.7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/VochAlen/verge.git"
+  },
+  "homepage": "https://github.com/VochAlen/verge#readme",
+  "bugs": {
+    "url": "https://github.com/VochAlen/verge/issues"
+  }
+}

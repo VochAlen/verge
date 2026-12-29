@@ -1,0 +1,2 @@
+# GitHub does not know Verge yet; Rust colors are the closest match.
+*.vg linguist-language=Rust linguist-detectable=false

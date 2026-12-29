@@ -1,0 +1,47 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Verge",
+  "scopeName": "source.verge",
+  "patterns": [
+    { "name": "comment.line.double-slash.verge", "match": "//.*$" },
+    {
+      "name": "string.quoted.double.verge",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        { "name": "constant.character.escape.verge", "match": "\\\\([nrt0\\\\\"']|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4})" },
+        { "name": "invalid.illegal.escape.verge", "match": "\\\\." }
+      ]
+    },
+    { "name": "variable.other.property.verge", "match": "\\b[A-Za-z_]\\w*(?=\\s*:)" },
+    { "match": "(\\.)([A-Za-z_]\\w*)(?=\\s*\\()", "captures": { "2": { "name": "entity.name.function.member.verge" } } },
+    { "match": "(\\.)([A-Z]\\w*)\\b", "captures": { "2": { "name": "variable.other.enummember.verge" } } },
+    { "match": "(\\.)([a-z_]\\w*)\\b", "captures": { "2": { "name": "variable.other.property.verge" } } },
+    {
+      "match": "\\b(fn)\\s+([A-Za-z_]\\w*)",
+      "captures": { "1": { "name": "storage.type.function.verge" }, "2": { "name": "entity.name.function.verge" } }
+    },
+    {
+      "match": "\\b(?:(schema)\\s+)?(type|tag)\\s+([A-Za-z_]\\w*)",
+      "captures": {
+        "1": { "name": "storage.type.verge" },
+        "2": { "name": "storage.type.verge" },
+        "3": { "name": "entity.name.type.verge" }
+      }
+    },
+    { "name": "keyword.control.import.verge", "match": "\\b(import|export|from)\\b" },
+    { "name": "keyword.control.verge", "match": "\\b(if|else|match|return|where)\\b" },
+    { "name": "storage.type.verge", "match": "\\b(let|fn|schema|type|tag)\\b" },
+    { "name": "storage.modifier.verge", "match": "\\bmut\\b" },
+    { "name": "variable.language.self.verge", "match": "\\bself\\b" },
+    { "name": "constant.language.verge", "match": "\\b(true|false|null)\\b" },
+    { "name": "support.type.primitive.verge", "match": "\\b(string|int|float|bool|void|any|Raw)\\b" },
+    { "name": "support.type.verge", "match": "\\b(Array|NonEmpty|Option|Result|Map)\\b" },
+    { "name": "support.function.verge", "match": "\\b(Ok|Err)\\b" },
+    { "name": "constant.numeric.verge", "match": "\\b\\d+(\\.\\d+)?\\b" },
+    { "name": "entity.name.type.verge", "match": "\\b[A-Z]\\w*\\b" },
+    { "name": "entity.name.function.verge", "match": "\\b[a-z_]\\w*(?=\\()" },
+    { "name": "keyword.operator.verge", "match": "->|=>|\\|>|==|!=|<=|>=|&&|\\|\\||[-+*/%=<>!?|]" },
+    { "name": "variable.other.verge", "match": "\\b[a-z_]\\w*\\b" }
+  ]
+}

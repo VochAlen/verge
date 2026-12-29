@@ -1,0 +1,207 @@
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { type Server, createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Message, Model } from "../ai.js";
+import { type Api, connect, get, offersFor, resolvePath, shorten } from "../bridge/api.js";
+import { answer, unknownNumbers } from "../bridge/run.js";
+import { startServer } from "../bridge/server.js";
+import { createMcp, serveMcp } from "../bridge/mcp.js";
+import { warnings } from "../bridge/warn.js";
+import { PassThrough } from "node:stream";
+
+let api: Server, other: Server, at = "", away = "";
+const seen: { url: string; key?: string }[] = [];
+const listen = async (s: Server) => { s.listen(0, "127.0.0.1"); await new Promise((r) => s.once("listening", r)); return `http://127.0.0.1:${(s.address() as AddressInfo).port}`; };
+before(async () => {
+  other = createServer((req, res) => { seen.push({ url: `away${req.url}`, key: req.headers.authorization }); res.end("{}"); });
+  away = await listen(other);
+  api = createServer((req, res) => {
+    const url = new URL(req.url!, "http://x");
+    seen.push({ url: req.url!, key: (req.headers.authorization ?? req.headers["x-api-key"]) as string });
+    const json = (x: unknown, code = 200) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(x)); };
+    if (url.pathname === "/v1/weather") return url.searchParams.get("city") ? json({ city: url.searchParams.get("city"), days: [{ date: "2026-12-29", max: 12.34, rain: 0 }] }) : json({ reason: "city is required" }, 400);
+    if (url.pathname === "/doc.json") return json({ openapi: "3.0.0", servers: [{ url: "/shop" }], components: { parameters: { id: { name: "id", in: "path", required: true } } }, paths: { "/pets/{id}": { get: { summary: "One pet", parameters: [{ $ref: "#/components/parameters/id" }, { name: "lang", in: "query", schema: { enum: ["en", "me"] } }] }, delete: { summary: "no" } }, "/orders": { post: {} } } });
+    if (url.pathname === "/private") return req.headers["x-api-key"] === "s3" || url.searchParams.get("token") === "s3" ? json({ ok: 1 }) : json({}, 401);
+    if (url.pathname === "/moved") { res.writeHead(302, { location: "/v1/weather?city=Kotor" }); return res.end(); }
+    if (url.pathname === "/leaves") { res.writeHead(302, { location: `${away}/x` }); return res.end(); }
+    if (url.pathname === "/loop") { res.writeHead(302, { location: "/loop" }); return res.end(); }
+    if (url.pathname === "/page") return res.end("<html>");
+    return json({}, 404);
+  });
+  at = await listen(api);
+});
+after(() => { api.close(); other.close(); });
+
+const call = (path: string, name = "weather") => JSON.stringify({ do: "call", api: name, path, text: null });
+const say = (text: string) => JSON.stringify({ do: "answer", api: null, path: null, text });
+const scripted = (...replies: string[]) => { const asked: Message[][] = []; const model: Model = async ({ messages }) => { asked.push(messages); return replies[asked.length - 1] ?? say("?"); }; return { model, asked }; };
+const now = "Monday 28 December 2026";
+
+test("learns an API from one example, and from an OpenAPI description", async () => {
+  const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat` });
+  assert.equal(w.base, at);
+  assert.match(w.offers.join("\n"), /\/v1\/weather\?city=Tivat\nIt returns: \{\n? *city: string[\s\S]*max: number/);
+  const d = await connect({ name: "shop", url: `${at}/doc.json` });
+  assert.equal(d.base, `${at}/shop`);
+  assert.deepEqual(d.offers, ["GET /pets/{id} - One pet [id (required); lang: en|me]"]);
+  await assert.rejects(connect({ name: "x", url: `${at}/page` }), /web page/);
+  await assert.rejects(connect({ name: "x", url: "file:///etc/passwd" }), /not a web address/);
+  await assert.rejects(connect({ name: "x", url: `${at}/private` }), /key is missing or wrong/);
+  await assert.rejects(connect({ name: "x", url: "http://127.0.0.1:1/" }), /cannot be reached/);
+});
+test("keys are used, and never shown to the model or to another server", async () => {
+  const h = await connect({ name: "p", url: `${at}/private`, key: { value: "s3", as: "header" } });
+  assert.doesNotMatch(h.offers.join(), /s3/);
+  const q = await connect({ name: "p", url: `${at}/private?a=1&token=s3` });
+  assert.deepEqual([q.key, q.url], [{ value: "s3", as: "query", name: "token" }, `${at}/private?a=1`]);
+  assert.doesNotMatch(q.offers.join(), /s3/);
+  const b: Api = { name: "x", url: at, base: at, offers: [], key: { value: "s3", as: "bearer" } };
+  await assert.rejects(get(b, `${at}/leaves`), /has moved to/);
+  assert.ok(!seen.some((s) => s.url.startsWith("away")));
+  await assert.rejects(get(b, `${at}/loop`), /circles/);
+  assert.equal((await get(b, `${at}/moved`) as { city: string }).city, "Kotor");
+});
+test("a request cannot leave its API", () => {
+  const a = { name: "a", url: "", base: "https://x.com/shop", offers: [] };
+  assert.equal(resolvePath(a, "/pets/1?a=b#c"), "https://x.com/shop/pets/1?a=b");
+  assert.equal(resolvePath(a, "/shop/pets"), "https://x.com/shop/pets");
+  assert.equal(resolvePath(a, "pets"), "https://x.com/shop/pets");
+  assert.equal(resolvePath(a, "https://x.com/shop/pets"), "https://x.com/shop/pets");
+  for (const bad of ["https://evil.com/", "/../admin", "/shop/../../admin", "https://x.com.evil.com/shop", "https://x.com@evil.com/shop", "https://x.com/shopping"]) assert.throws(() => resolvePath(a, bad), /must be below/, bad);
+  assert.equal(new URL(resolvePath({ ...a, base: "https://x.com" }, "//evil.com/x")).host, "x.com");
+});
+test("asks the API, reads the reason of a failure, and answers", async () => {
+  const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat` });
+  const { model, asked } = scripted("Let me look.", call("/v1/weather"), call("/v1/weather?city=Kotor", "Weather"), say("Sjutra, 29. decembra, do 12 stepeni, bez kiše."));
+  const steps: string[] = [];
+  const r = await answer(model, [w], "Kakvo je vrijeme sjutra u Kotoru?", { now, onStep: (s) => steps.push(`${s.ok}`) });
+  assert.deepEqual([r.text, r.unconfirmed, r.from, steps], ["Sjutra, 29. decembra, do 12 stepeni, bez kiše.", [], "api", ["false", "true"]]);
+  assert.match(asked[2].at(-1)!.content, /The call failed: refused \(400: \{"reason":"city is required"\}\)/);
+  assert.match(asked[0][0].content, /Now it is Monday 28 December 2026[\s\S]*## weather/);
+});
+test("an invented number is sent back once, then pointed out", async () => {
+  const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat` });
+  const once = scripted(call("/v1/weather?city=Bar"), say("Biće 17 stepeni."), say("Biće 12,3 stepena."));
+  assert.deepEqual((await answer(once.model, [w], "?", { now })).unconfirmed, []);
+  assert.match(once.asked[2].at(-1)!.content, /Not accepted: 17 is not in the data/);
+  const twice = scripted(say("Biće 17 stepeni."), say("Biće 17 stepeni."));
+  const r = await answer(twice.model, [w], "?", { now });
+  assert.deepEqual([r.unconfirmed, r.from], [["17"], "model"]);
+});
+test("numbers: rounding, dates, counts and grouping are fine", () => {
+  const data = [{ a: 1234567.891, t: -3.46, day: "2026-01-05", list: [1, 2, 3, 4, 5, 6, 7], s: "0.8731" }];
+  for (const ok of ["1.234.567,89", "1,234,568", "1234567.9", "-3,5", "3", "5. januar 2026.", "05.01.2026.", "7 stavki", "0,87", "PM10 je 2"]) assert.deepEqual(unknownNumbers(ok, data, [now]), [], ok);
+  for (const bad of ["1.234.569", "3,6", "8 stavki", "2025.", "0,88"]) assert.equal(unknownNumbers(bad, data, [now]).length, 1, bad);
+});
+test("stops after the allowed calls, and when nothing usable comes", async () => {
+  const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat` });
+  const many = scripted(...Array(3).fill(call("/v1/weather?city=Bar")), say("Ne znam."));
+  assert.equal((await answer(many.model, [w], "?", { calls: 2 })).steps.length, 2);
+  assert.deepEqual(await answer(async () => "hm", [w], "?"), { text: "", steps: [], unconfirmed: [], from: "nowhere" });
+  assert.equal((await answer(scripted(call("/", "nope"), say("Nema.")).model, [w, { ...w, name: "b" }], "?")).steps.length, 0);
+});
+test("long data and long lists of operations are cut", () => {
+  const long = shorten({ list: Array.from({ length: 5000 }, (_, i) => ({ i, s: "x".repeat(50) })), total: 5000 });
+  assert.ok(long.cut && long.text.length <= 8000 && /"\.\.\. \d+ more"/.test(long.text) && /"total":5000/.test(long.text));
+  const big = { name: "b", url: "", base: "https://x.com", offers: Array.from({ length: 300 }, (_, i) => `GET /thing${i} - ${i === 250 ? "currency rates" : "other"}`) };
+  const got = offersFor(big, "What are the currency rates?");
+  assert.ok(got.length === 40 && got.some((o) => o.includes("currency")));
+});
+test("the local server: settings, keys, asking, and strangers", async () => {
+  const folder = join(mkdtempSync(join(tmpdir(), "verge-")), "v");
+  const s = await startServer({ port: 0, folder, ollamaUrl: "http://127.0.0.1:1" });
+  let n = 0;
+  const ai = createServer((req, res) => { req.resume(); res.end(JSON.stringify({ choices: [{ message: { content: n++ ? say("Do 12 stepeni.") : call("/v1/weather?city=Bar") } }] })); });
+  const aiUrl = `${await listen(ai)}/v1`;
+  try {
+    const page = await (await fetch(s.url)).text();
+    const token = /TOKEN="(\w{48})"/.exec(page)![1];
+    const act = (a: string, body: unknown, headers: Record<string, string> = { "x-verge": token }) => fetch(`${s.url}/do/${a}`, { method: "POST", headers, body: JSON.stringify(body) });
+    assert.equal((await act("state", {}, {})).status, 403);
+    assert.equal((await act("constructor", {})).status, 404);
+    assert.match((await (await act("ask", { question: "?" })).json() as { error: string }).error, /no AI model/);
+    assert.equal((await (await act("add", { url: "nope" })).json() as { error: string }).error, "not a web address");
+    await act("add", { name: "weather", url: `${at}/v1/weather?city=Tivat`, key: { value: "tajna", as: "header" } });
+    const state = await (await act("ai", { kind: "openai", url: aiUrl, model: "m", key: "tajna2" })).text();
+    assert.doesNotMatch(state, /tajna/);
+    assert.match(readFileSync(join(folder, "settings.json"), "utf8"), /tajna2/);
+    if (process.platform !== "win32") assert.equal(statSync(join(folder, "settings.json")).mode & 0o777, 0o600);
+    const lines = (await (await act("ask", { question: "Koliko će biti toplo?", history: [], now })).text()).trim().split("\n").map((l) => JSON.parse(l));
+    assert.deepEqual([lines[0].step.ok, lines[1].reply.text, lines[1].reply.from], [true, "Do 12 stepeni.", "api"]);
+    assert.deepEqual(JSON.parse(await (await act("remove", { name: "weather" })).text()).apis, []);
+  } finally { s.close(); ai.close(); }
+});
+test("an online model that cannot be held to a schema works too", async () => {
+  const bodies: any[] = [];
+  const ai = createServer((req, res) => { let b = ""; req.on("data", (d) => { b += d; }).on("end", () => {
+    const body = JSON.parse(b); bodies.push(body);
+    if (body.model === "wrong") { res.writeHead(404); return res.end("no such model"); }
+    if (body.response_format) { res.writeHead(404); return res.end("No endpoints found that support the requested parameters"); }
+    return res.end(JSON.stringify({ choices: [{ message: { content: bodies.length > 2 ? `<think>{hm}</think>\nHere it is: ${say("Do 12 stepeni.")} Bye.` : call("/v1/weather?city=Bar") } }] }));
+  }); });
+  try {
+    const url = `${await listen(ai)}/v1`;
+    const { openai } = await import("../ai.js");
+    const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat` });
+    assert.equal((await answer(openai({ model: "free", url }), [w], "?", { now })).text, "Do 12 stepeni.");
+    assert.deepEqual(bodies.map((b) => !!b.response_format), [true, false, false]);
+    assert.match(bodies[1].messages.at(-1).content, /JSON Schema:\n\{"type":"object"/);
+    await assert.rejects(openai({ model: "wrong", url })({ messages: [{ role: "user", content: "x" }], schema: {} }), /404: no such model/);
+  } finally { ai.close(); }
+});
+
+const orders = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, seats: i % 5 + 1, status: i % 2 ? "paid" : "open", email: `a${i}@x.me` })) as Record<string, unknown>[];
+orders[6].seats = "3"; orders[11].seats = -4; orders[20].email = "ana.x.me";
+test("records that do not fit the others are named, and clean or short lists are left alone", () => {
+  assert.deepEqual(warnings({ data: orders }).map((w) => w.split(" (")[0]), ['record 7, seats: "3"', "record 12, seats: -4", 'record 21, email: "ana.x.me"']);
+  assert.match(warnings({ data: orders }, "me").join(), /zapis 7, seats: "3" \(stigao kao tekst/);
+  assert.deepEqual(warnings(orders.filter((_, i) => ![6, 11, 20].includes(i))), []);
+  for (const x of [null, 5, "x", [], {}, orders.slice(0, 9), ["a"], { hourly: { t: [1, 2] } }]) assert.deepEqual(warnings(x), [], JSON.stringify(x)?.slice(0, 40));
+});
+test("a comparison without figures is sent back, and 'cannot' is an answer", async () => {
+  const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat` });
+  const vague = scripted(call("/v1/weather?city=Bar"), say("U Baru je toplo."), say("U Baru je 12,3 stepena."));
+  assert.equal((await answer(vague.model, [w], "?", { now })).text, "U Baru je 12,3 stepena.");
+  assert.match(vague.asked[2].at(-1)!.content, /Give the figures/);
+  const text = scripted(call("/v1/weather?city=Bar"), say("Bar."), say("Bar."));
+  assert.equal((await answer(text.model, [w], "?", { now })).text, "Bar.");
+  const cannot = await answer(scripted(JSON.stringify({ do: "cannot", api: null, path: null, text: "Nemam podataka o izborima." })).model, [w], "?", { now });
+  assert.deepEqual([cannot.text, cannot.from], ["Nemam podataka o izborima.", "none"]);
+});
+test("MCP: old and new clients, tools, handles and errors", async () => {
+  const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat` });
+  const secret = { ...(await connect({ name: "p", url: `${at}/private?token=s3` })) };
+  const mcp = createMcp(() => [w, secret], "1.0.0");
+  const ask = async (method: string, params: object = {}, id: number | undefined = 1) => await mcp({ jsonrpc: "2.0", id, method, params }) as any;
+  const tool = async (name: string, args: object) => { const { result } = await ask("tools/call", { name, arguments: args }); return [result.isError, result.content[0].text] as [boolean, string]; };
+  assert.equal((await ask("initialize", { protocolVersion: "2025-06-18" })).result.protocolVersion, "2025-06-18");
+  assert.equal((await ask("initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion, "2025-11-25");
+  assert.equal(await mcp({ jsonrpc: "2.0", method: "notifications/initialized" }), undefined);
+  const _meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
+  assert.deepEqual((await ask("server/discover", { _meta })).result.supportedVersions, ["2026-07-28"]);
+  assert.equal((await ask("tools/list", { _meta })).result.resultType, "complete");
+  assert.equal((await ask("tools/list")).result.resultType, undefined);
+  assert.equal((await ask("tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "2030-01-01" } })).error.code, -32022);
+  assert.equal((await ask("server/discover")).error.code, -32601);
+  assert.equal((await ask("tools/call", { name: "rm" })).error.code, -32602);
+  const [, listed] = await tool("list_apis", {});
+  assert.match(listed, /## weather[\s\S]*## p/);
+  assert.doesNotMatch(listed, /s3/);
+  assert.match((await tool("call_api", { api: "Weather", path: "/v1/weather?city=Bar" }))[1], /^Data d1 from [\s\S]*"max":12\.34/);
+  assert.deepEqual(await tool("check_answer", { answer: "Biće 12,3 stepena.", data: ["d1"] }), [false, "Every number is in the data. This does not prove that the right ones were picked."]);
+  assert.match((await tool("check_answer", { answer: "Biće 17.", data: ["d1"] }))[1], /Not in the data: 17/);
+  for (const [name, args, reason] of [["call_api", { api: "x", path: "/" }, /no API named/], ["call_api", { api: "weather", path: "https://evil.com/" }, /must be below/], ["call_api", { api: "weather", path: "/v1/weather" }, /city is required/], ["check_answer", { answer: "1", data: ["d9"] }, /no data d9/]] as const) {
+    const [bad, text] = await tool(name, args);
+    assert.ok(bad); assert.match(text, reason);
+  }
+  const [input, output] = [new PassThrough(), new PassThrough()];
+  const served = serveMcp(mcp, input, output);
+  input.end('{"jsonrpc":"2.0","id":1,"method":"ping"}\r\n\nnope\n');
+  await served;
+  const lines = String(output.read()).trim().split("\n").map((l) => JSON.parse(l));
+  assert.ok(lines.some((l) => l.id === 1 && l.result) && lines.some((l) => l.error?.code === -32700));
+});
