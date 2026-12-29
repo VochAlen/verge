@@ -7,6 +7,8 @@ import type { Readable, Writable } from "node:stream";
 import { type Api, connect, get, hideKey, offersFor, resolvePath, shorten } from "./api.js";
 import { OPS, type Op, compute, readable } from "./compute.js";
 import { unknownNumbers, withoutNow } from "./run.js";
+import { fileFor, look } from "../cli-changed.js";
+import { describe } from "../data/changed.js";
 import { warnings } from "./warn.js";
 
 const MODERN = ["2026-07-28"];
@@ -26,13 +28,14 @@ const TOOLS = [
   { name: "list_apis", title: "List connected APIs", description: "Lists the connected APIs: name, address, what each offers, and an example request or its operations. Call it first.", inputSchema: { type: "object", properties: { about: { type: "string", description: "What you are looking for. With large APIs, matching operations come first." } }, additionalProperties: false }, annotations: { ...annotations, openWorldHint: false } },
   { name: "call_api", title: "Read from an API", description: "Reads (GET) from a connected API and returns its JSON, a data id for check_answer, and a warning if some records do not fit the others. It cannot change anything.", inputSchema: { type: "object", properties: { api: { type: "string", description: "Name from list_apis" }, path: { type: "string", description: "Path with parameters, e.g. /v1/orders?status=paid" } }, required: ["api", "path"], additionalProperties: false }, annotations: { ...annotations, openWorldHint: true } },
   { name: "compute", title: "Count, sum, average, largest, smallest", description: "Works over all records of data from call_api, also those left out of a shortened list. For max and min it returns the records that have it.", inputSchema: { type: "object", properties: { data: { type: "string", description: "Data id from call_api, e.g. d1" }, op: { type: "string", enum: [...OPS] }, field: { type: "string", description: "E.g. properties.mag. Not needed for count." }, where: { type: "string", description: "E.g. status = paid and seats > 2. Also !=, >=, <=, <, contains." } }, required: ["data", "op"], additionalProperties: false }, annotations: { ...annotations, openWorldHint: false } },
+  { name: "what_changed", title: "Has an API changed?", description: "Compares the first address of an API with how it looked the first time: fields that are gone or new, other types, new values, fields that are now empty. Use it when code that reads an API stopped working. The first call only remembers.", inputSchema: { type: "object", properties: { api: { type: "string", description: "Name from list_apis" } }, required: ["api"], additionalProperties: false }, annotations: { ...annotations, openWorldHint: true } },
   { name: "check_answer", title: "Check an answer against the data", description: "Finds numbers in a text that are not in the data it should rest on. Rounding is allowed. Use it before giving the user figures from call_api.", inputSchema: { type: "object", properties: { answer: { type: "string" }, data: { type: "array", items: { type: "string" }, description: "Data ids from call_api, e.g. [\"d1\"]" } }, required: ["answer", "data"], additionalProperties: false }, annotations: { ...annotations, openWorldHint: false } },
 ];
 
 interface Request { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, any> }
 
 /** `apis` is asked anew each time, so an API added on the page is there at once. */
-export function createMcp(apis: () => Promise<Api[]> | Api[], version: string): (request: Request) => Promise<object | undefined> {
+export function createMcp(apis: () => Promise<Api[]> | Api[], version: string, folder?: string): (request: Request) => Promise<object | undefined> {
   const kept = new Map<string, unknown>();
   let last = 0;
   const serverInfo = { name: "verge", title: "Verge", version };
@@ -50,9 +53,19 @@ export function createMcp(apis: () => Promise<Api[]> | Api[], version: string): 
       if (list.length === 0) return "No API is connected. The user can add one with `npx verge-lang start`, or start this server with an address: `npx verge-lang mcp <address>`.";
       return list.map((a) => `## ${a.name}\nAddress: ${a.base}\n${a.about ? `${a.about}\n` : ""}${offersFor(a, String(args.about ?? "")).join("\n")}`).join("\n\n");
     }
-    if (name === "call_api") {
+    const named = (): Api => {
       const api = list.find((a) => a.name.toLowerCase() === String(args.api).toLowerCase());
       if (!api) throw new Error(`There is no API named ${JSON.stringify(args.api)}. There are: ${list.map((a) => a.name).join(", ") || "none"}.`);
+      return api;
+    };
+    if (name === "what_changed") {
+      const api = named();
+      const { first, since, changes } = await look(api, folder ? { file: fileFor(api.url, folder) } : {});
+      if (first) return "Remembered how it looks now. There was nothing to compare with yet.";
+      return changes.length === 0 ? `No change since ${since.slice(0, 10)}.` : `Changes since ${since.slice(0, 10)}. Lines with ! can break a program:\n${describe(changes).join("\n")}`;
+    }
+    if (name === "call_api") {
+      const api = named();
       if (typeof args.path !== "string") throw new Error("path must be a text");
       const address = resolvePath(api, args.path);
       const data = readable(await get(api, address));

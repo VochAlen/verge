@@ -20,13 +20,11 @@ const LIMIT = 5_000_000;
 type Json = Record<string, any>;
 
 /** Reads an address once and finds out what the API offers. Throws an Error with a plain reason. */
-export async function connect({ name, url, key, about }: NewApi, signal?: AbortSignal): Promise<Api> {
+export async function connect({ name, url, key: given, about }: NewApi, signal?: AbortSignal): Promise<Api> {
   const address = new URL(url);
-  // A key pasted as part of the address is still a key: the model must not see it.
-  const pasted = key?.value ? undefined : [...address.searchParams.keys()].find((k) => /^(api[-_]?key|app_?id|key|token|access[-_]token)$/i.test(k));
-  if (pasted) key = { value: address.searchParams.get(pasted)!, as: "query", name: pasted };
   if (!/^https?:$/.test(address.protocol)) throw new Error("not a web address");
-  url = withoutKey(address, key).href;
+  let key: Api["key"];
+  ({ url, key } = locate(url, given));
   const api: Api = { name, ...(about ? { about } : {}), url, base: address.origin, offers: [], ...(key?.value ? { key } : {}) };
   const data = await get(api, url, signal);
   if (data && typeof data === "object" && ((data as Json).openapi || (data as Json).swagger) && (data as Json).paths) {
@@ -41,6 +39,14 @@ export async function connect({ name, url, key, about }: NewApi, signal?: AbortS
     api.offers = [`Example that works: ${withoutKey(address, key).pathname}${withoutKey(address, key).search}`, `It returns: ${tsShape(shapeOf([data]), "").slice(0, 3000)}`];
   }
   return api;
+}
+
+/** Takes a key out of an address: pasted as a part of it, it is still a key, and the model must not see it. */
+export function locate(url: string, key?: Api["key"]): Pick<Api, "name" | "url" | "base" | "key"> {
+  const address = new URL(url);
+  const pasted = key?.value ? undefined : [...address.searchParams.keys()].find((k) => /^(api[-_]?key|app_?id|key|token|access[-_]token)$/i.test(k));
+  if (pasted) key = { value: address.searchParams.get(pasted)!, as: "query", name: pasted };
+  return { name: address.hostname, url: withoutKey(address, key).href, base: address.origin, ...(key?.value ? { key } : {}) };
 }
 
 function withoutKey(address: URL, key: Api["key"]): URL {

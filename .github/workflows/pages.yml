@@ -1,8 +1,7 @@
-# Publishes apps/data to GitHub Pages. Turn it on once: Settings > Pages > Source: GitHub Actions.
+# Publishes the page for tables (apps/data) to GitHub Pages, only when started by hand.
+# Before the first time: Settings > Pages > Source: GitHub Actions.
 name: Web page
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

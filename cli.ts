@@ -7,6 +7,7 @@ import { runAsk } from "./cli-ask.js";
 import { createMcp, given, serveMcp } from "./bridge/mcp.js";
 import { readSettings } from "./bridge/settings.js";
 import { openBrowser, startServer } from "./bridge/server.js";
+import { runChanged } from "./cli-changed.js";
 import { runData } from "./cli-data.js";
 import { TARGETS, type Target } from "./data/targets.js";
 import { formatSnippet } from "./diagnostics.js";
@@ -82,7 +83,7 @@ function watch(file: string, out: { js: string; dts: string }, lang: Lang) {
 
 async function main(argv: string[]): Promise<number> {
   const options = { "-o": undefined as string | undefined, "--lang": "en" as string | undefined, "--problems": undefined as string | undefined, "--to": undefined as string | undefined, "--model": undefined as string | undefined, "--url": undefined as string | undefined, "--answer": undefined as string | undefined };
-  const flags = { "--show": false, "--test": false };
+  const flags = { "--show": false, "--test": false, "--accept": false };
   const args: string[] = [];
   let ok = true;
   for (let i = 0; i < argv.length; i++) {
@@ -90,7 +91,7 @@ async function main(argv: string[]): Promise<number> {
     if (a === "-o" || a === "--lang" || a === "--problems" || a === "--to" || a === "--model" || a === "--url" || a === "--answer") {
       options[a] = argv[++i];
       if (options[a] === undefined) ok = false;
-    } else if (a === "--show" || a === "--test") flags[a] = true;
+    } else if (a === "--show" || a === "--test" || a === "--accept") flags[a] = true;
     else if (a.startsWith("-") && a !== "-") ok = false;
     else args.push(a);
   }
@@ -102,6 +103,10 @@ async function main(argv: string[]): Promise<number> {
   if (to !== undefined && (command !== "infer" || !["verge", ...TARGETS].includes(to))) ok = false;
   if (ok && ((command === "infer" && args.length === 2) || (command === "clean" && (args.length === 2 || args.length === 3)))) {
     return runData(command, { input, rules, out: options["-o"], problems: options["--problems"], to: to === "verge" ? undefined : to as Target | undefined, lang: lang as Lang, t });
+  }
+  if (flags["--accept"] && command !== "changed") ok = false;
+  if (ok && command === "changed" && (options["-o"] === undefined || args.length === 2)) {
+    return runChanged({ names: args.slice(1), file: options["-o"], accept: flags["--accept"], lang: lang as Lang, t });
   }
   if (ok && command === "start" && args.length === 1) {
     const { url } = await startServer({ lang: argv.includes("--lang") ? lang as Lang : "" });

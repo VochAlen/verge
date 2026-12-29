@@ -15,7 +15,7 @@ You do not write a tool, a schema or a description for each API. Paste one addre
 
 ### 1. While you program
 
-Claude Code or Cursor sees what your API really returns, instead of guessing the names of fields.
+Claude Code or Cursor sees what your API really returns, instead of guessing the names of fields. Install it in Claude Code with one command, and check with `claude mcp list`:
 
 ```bash
 claude mcp add --transport stdio verge -- npx -y verge-lang mcp https://api.example.com/orders https://api.other.com/v1/stock
@@ -85,13 +85,30 @@ This opens a page on your computer, where you connect APIs and ask. Nine sources
 
 APIs that you connect here, also those that need a key, are there in your editor too: use `verge-lang mcp` without addresses.
 
-### 4. Without any AI
+### 4. When an API that is not yours changes
+
+Run this once while everything works, and again when something does not:
+
+```bash
+npx verge-lang changed https://api.example.com/orders
+```
+
+```
+  ! orders[].price  gone, maybe renamed to orders[].total
+    orders[].total  new field
+```
+
+Lines with `!` can break a program, and make the command fail. So it can also [run every morning in GitHub Actions](docs/examples.md#3-hear-about-it-before-your-users-do) and tell you before your users do.
+
+### 5. Without any AI
 
 A schema out of a live API, and what is wrong with its data:
 
 ```bash
 npx verge-lang infer https://api.example.com/orders --to zod
 ```
+
+**[Seven examples from practice](docs/examples.md)**, each with what you type and what you get.
 
 You need [Node.js](https://nodejs.org) 20 or newer. Verge has no runtime dependencies.
 
@@ -127,6 +144,7 @@ The address returned 92 earthquakes. The model, a free one, was shown the first 
 
 ## More
 
+- [Examples from practice](docs/examples.md)
 - [Guide](docs/guide.md): data out of a text, Zod schemas from an API, cleaning tables, contracts, Next.js
 - [Verge Ask](standard/README.md): a draft standard for what counts as an answer
 

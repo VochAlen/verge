@@ -15,7 +15,7 @@ Ne pišeš alat, šemu i opis za svaki API. Zalijepiš jednu adresu, zatim potpu
 
 ### 1. Dok programiraš
 
-Claude Code ili Cursor vidi šta tvoj API stvarno vraća, umjesto da pogađa nazive polja.
+Claude Code ili Cursor vidi šta tvoj API stvarno vraća, umjesto da pogađa nazive polja. U Claude Code se instalira jednom komandom, a provjerava sa `claude mcp list`:
 
 ```bash
 claude mcp add --transport stdio verge -- npx -y verge-lang mcp https://api.example.com/orders https://api.other.com/v1/stock
@@ -85,13 +85,30 @@ Otvara se stranica na tvom računaru, gdje povežeš API-je i pitaš. Devet izvo
 
 API-ji koje ovdje povežeš, i oni koji traže ključ, dostupni su i u editoru: koristi `verge-lang mcp` bez adresa.
 
-### 4. Bez ikakvog AI-ja
+### 4. Kad se promijeni API koji nije tvoj
+
+Pokreni ovo jednom dok sve radi, i ponovo kad nešto prestane:
+
+```bash
+npx verge-lang changed https://api.example.com/orders --lang me
+```
+
+```
+  ! orders[].price  nema ga više, možda je sada orders[].total
+    orders[].total  novo polje
+```
+
+Redovi sa `!` mogu pokvariti program i tada komanda vraća grešku. Zato može i da [radi svakog jutra u GitHub Actions](docs/examples.me.md#3-saznaj-prije-korisnika) i javi ti prije nego što primijete korisnici.
+
+### 5. Bez ikakvog AI-ja
 
 Šema iz živog API-ja, i šta ne valja u njegovim podacima:
 
 ```bash
 npx verge-lang infer https://api.example.com/orders --to zod
 ```
+
+**[Sedam primjera iz prakse](docs/examples.me.md)**, svaki sa onim što kucaš i što dobiješ.
 
 Potreban je [Node.js](https://nodejs.org) 20 ili noviji. Za rad ne treba nijedan drugi paket.
 
@@ -127,6 +144,7 @@ Adresa je vratila 92 zemljotresa. Model, i to besplatan, vidio je prvih 6; najja
 
 ## Više
 
+- [Primjeri iz prakse](docs/examples.me.md)
 - [Vodič](docs/guide.me.md): podaci iz teksta, Zod šeme od API-ja, čišćenje tabela, ugovori, Next.js
 - [Verge Ask](standard/README.md): nacrt standarda o tome šta se računa kao odgovor
 

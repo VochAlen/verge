@@ -3,6 +3,8 @@ export type Lang = "en" | "me";
 export const USAGE = `Usage:
   verge start                       open Verge in the browser: connect APIs and an AI, and just ask
   verge mcp [address ...]           the same for Claude Code, Cursor and other MCP clients
+  verge changed [address or name ...] [-o seen.json] [--accept]
+                                    say how an API differs from the first time; exit code 1 if it can break a program
   verge ask <task.ask> <text> [--model name] [--url address] [-o out.json]
                                     ask an AI model and accept only an answer that keeps the rules
   verge ask <task.ask> <text> --show             print the request, to paste into any chat
@@ -134,6 +136,8 @@ const me = {
   [USAGE]: `Upotreba:
   verge start                           otvara Verge u pregledaču: poveži API-je i AI, i samo pitaj
   verge mcp [adresa ...]                isto za Claude Code, Cursor i druge MCP klijente
+  verge changed [adresa ili ime ...] [-o vidjeno.json] [--accept]
+                                        kaže po čemu se API razlikuje od prvog puta; izlazni kod je 1 ako to može pokvariti program
   verge ask <zadatak.ask> <tekst> [--model ime] [--url adresa] [-o izlaz.json]
                                         pita AI model i prihvata samo odgovor koji poštuje pravila
   verge ask <zadatak.ask> <tekst> --show             ispisuje pitanje, da ga zalijepiš u bilo koji chat
@@ -169,6 +173,13 @@ Opcije:
   "Right: {0} of {1}.": "Tačno: {0} od {1}.",
   "Say which model to use, e.g. --model qwen3.5:2b, or use --show to copy the request into any chat.": "Navedi model, npr. --model qwen3.5:2b, ili sa --show kopiraj pitanje u bilo koji chat.",
   "Verge is running at {0}. Press Ctrl+C to stop.": "Verge radi na {0}. Ctrl+C za kraj.",
+  "No API is connected. Name an address, or connect one with verge start.": "Nijedan API nije povezan. Navedi adresu ili ga poveži sa verge start.",
+  "There is no connected API named {0}.": "Nema povezanog API-ja sa imenom {0}.",
+  "remembered. Run the same command later to see what has changed.": "zapamćeno. Pokreni istu komandu kasnije da vidiš šta se promijenilo.",
+  "no change since {0}.": "nema promjena od {0}.",
+  "changes since {0}:": "promjene od {0}:",
+  "Remembered as the new state.": "Zapamćeno kao novo stanje.",
+  "Lines with ! can break a program. If all is well, add --accept.": "Redovi sa ! mogu pokvariti program. Ako je sve u redu, dodaj --accept.",
   "File not found: {0}": "Fajl ne postoji: {0}",
   "No errors.": "Nema grešaka.",
   "Watching for changes. Press Ctrl+C to stop.": "Pratim izmjene. Ctrl+C za kraj.",

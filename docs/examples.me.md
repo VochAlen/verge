@@ -1,0 +1,155 @@
+# Verge u praksi
+
+[English](examples.md) · [Nazad na početak](../README.me.md)
+
+Svaki primjer je situacija, šta kucaš i šta dobiješ. API je izmišljena prodavnica, ali su izlazi stvarni. Umjesto `https://api.example.com/orders` stavi svoju adresu.
+
+| Kada | Šta koristiš |
+|---|---|
+| [Počinješ sa API-jem koji ne poznaješ](#1-počinješ-sa-api-jem-koji-ne-poznaješ) | Claude Code ili Cursor |
+| [Stranica pokazuje `undefined`, a juče je radila](#2-juče-je-radilo) | `changed` |
+| [Hoćeš da saznaš prije korisnika](#3-saznaj-prije-korisnika) | `changed` u GitHub Actions |
+| [Trebaju ti tipovi ili Zod šema](#4-tipovi-ili-zod-šema) | `infer` |
+| [Podaci izgledaju čudno](#5-podaci-izgledaju-čudno) | dva reda koda, bez AI-ja |
+| [Dva sistema se ne slažu](#6-dva-sistema-se-ne-slažu) | Claude Code sa dvije adrese |
+| [Korisnici traže još jedan filter](#7-korisnici-traže-još-jedan-filter) | polje „Pitaj“ u tvojoj aplikaciji |
+
+## Instalacija u Claude Code
+
+U folderu svog projekta:
+
+```bash
+claude mcp add --transport stdio verge -- npx -y verge-lang mcp https://api.example.com/orders
+claude mcp list
+```
+
+Druga komanda treba da ispiše `verge: … Connected`. Zatim pokreni `claude` i samo pitaj. Još adresa dodaješ jednu za drugom, sa razmakom između.
+
+- Za sve tvoje projekte dodaj `--scope user` ispred `verge`. Za cijeli tim `--scope project`.
+- Ako API traži ključ, poveži ga jednom na stranici (`npx verge-lang start`) i izostavi adrese iz komande. Ključ ostaje na tvom računaru i Claude ga ne vidi.
+- Uklanjanje: `claude mcp remove verge`
+
+## 1. Počinješ sa API-jem koji ne poznaješ
+
+U Claude Code-u:
+
+> Pogledaj API za narudžbe i napiši React tabelu za njega. Koja polja mogu biti prazna?
+
+Claude vidi šta stvarno stiže, i da `price` ponekad nedostaje, prije nego što napiše prvi red:
+
+```
+orders: Array<{ id: number; item: string; price?: number | null; status: string; … }>
+```
+
+Dobije i upozorenje koje bi inače našao tek u produkciji:
+
+```
+record 12, seats: "3" (arrived as text, not as a number)
+```
+
+## 2. Juče je radilo
+
+Neka Verge jednom zapamti kako API izgleda, dok sve radi:
+
+```bash
+npx verge-lang changed https://api.example.com/orders --lang me
+```
+
+Kasnije ista komanda kaže šta je drugačije:
+
+```
+api.example.com: promjene od 2026-12-29:
+  ! orders[].price  nema ga više, možda je sada orders[].total
+    orders[].total  novo polje
+Redovi sa ! mogu pokvariti program. Ako je sve u redu, dodaj --accept.
+```
+
+Javlja polja koja su nestala ili su nova, broj koji sada stiže kao tekst, drugačije pisanje datuma, nov status i polje koje je uvijek bilo popunjeno, a sada nije. Druge vrijednosti ili više zapisa nisu promjena. U Claude Code-u možeš pitati „Da li se API za narudžbe promijenio?“ i koristi se isto pamćenje.
+
+Bez adrese gleda sve API-je koje si povezao na stranici.
+
+## 3. Saznaj prije korisnika
+
+Čuvaj zapamćeno stanje u projektu i dodaj fajl u Git:
+
+```bash
+npx verge-lang changed https://api.example.com/orders -o api.seen.json
+```
+
+Zatim neka GitHub pogleda svakog jutra. Ako nešto može pokvariti program, posao pada i GitHub ti šalje mejl:
+
+```yaml
+# .github/workflows/api.yml
+name: Da li se API promijenio?
+on:
+  schedule: [{ cron: "0 5 * * *" }]
+  workflow_dispatch:
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npx -y verge-lang changed https://api.example.com/orders -o api.seen.json
+        env:
+          VERGE_KEY: ${{ secrets.API_KEY }} # samo ako API traži ključ; šalje se kao Bearer token
+```
+
+Kad riješiš promjenu, pokreni komandu sa `--accept` i ponovo sačuvaj fajl u Git. U njemu su nazivi polja i kratki tekstovi koji se stalno ponavljaju, npr. statusi. Nema ključa ni adrese.
+
+## 4. Tipovi ili Zod šema
+
+```bash
+npx verge-lang infer https://api.example.com/orders --to ts
+```
+
+```ts
+export interface Row {
+  // Whole number, from 1 to 40.
+  id: number;
+  // Whole number, from 10 to 49. Missing in 1 row.
+  price: number;
+  // Text, one of open, paid, sent.
+  status: "open" | "paid" | "sent";
+  // Sometimes arrives as text: "3". This refuses it.
+  seats: number;
+}
+```
+
+`--to zod` daje šemu koja i provjerava podatke. Napravljena je od onoga što je sada stiglo, pa je pregledaj prije nego što se osloniš na nju.
+
+## 5. Podaci izgledaju čudno
+
+Poslije uvoza, ili u testu. Bez AI-ja, pa je brzo i besplatno:
+
+```ts
+import { compute, warnings } from "verge-lang/bridge";
+
+const data = await (await fetch("https://api.example.com/orders")).json();
+
+warnings(data, "me"); // [ 'zapis 12, seats: "3" (stigao kao tekst, a ne kao broj)' ]
+compute(data, { op: "sum", field: "price", where: "status = paid" }).result; // 377
+```
+
+## 6. Dva sistema se ne slažu
+
+```bash
+claude mcp add --transport stdio verge -- npx -y verge-lang mcp https://api.example.com/orders https://warehouse.example.com/v1/stock
+```
+
+> Šta je naručeno, a nema ga na zalihama?
+
+Isti podatak se može različito zvati: `item` u jednom, `sku` u drugom. Za to služi AI, a brojanje se prepušta Verge-u.
+
+Isto važi za testno i produkciono okruženje: daj obje adrese i pitaj u čemu je razlika.
+
+## 7. Korisnici traže još jedan filter
+
+Jedno polje „Pitaj“ umjesto sljedećih pet filtera. Cijela serverska strana je u [README-u](../README.me.md#2-u-svojoj-aplikaciji). Pitanja kojima odgovara:
+
+- „Koje narudžbe od prošle sedmice još nisu plaćene?“
+- „Ko je ovog mjeseca naručio najviše meda?“
+- „Koji tenderi za IT opremu ističu do petka?“
+
+Nije za ekran koji mora da se otvori odmah: odgovor traje nekoliko sekundi. Odgovara iz onoga što adresa vrati, pa mu daj adresu koja vraća sve o čemu korisnik može pitati.
