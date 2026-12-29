@@ -13,6 +13,7 @@ Each example is a situation, what you type, and what you get. The API is a made-
 | [The data looks odd](#5-the-data-looks-odd) | two lines of code, no AI |
 | [Two systems do not agree](#6-two-systems-do-not-agree) | Claude Code with two addresses |
 | [Users ask for one more filter](#7-users-ask-for-one-more-filter) | an "Ask" field in your app |
+| [The same question every day](#8-the-same-question-every-day) | `save` and `run` |
 
 ## Install it in Claude Code
 
@@ -153,3 +154,30 @@ One field, "Ask", in place of the next five filters. The whole server side is in
 - "Which tenders for IT equipment close by Friday?"
 
 It is not for a screen that must open at once: an answer takes seconds. It answers from what the address returns, so give it an address that returns everything the user may ask about.
+
+## 8. The same question every day
+
+Connect the API and an AI once on the page (`npx verge-lang start`). Then:
+
+```
+> npx verge-lang save "How many orders are unpaid?" as unpaid
+Answer: 13 orders are unpaid.
+Recipe: 13
+Saved in verge.recipes.json. From now on without AI: npx verge-lang run unpaid
+```
+
+Verge shows the answer of the AI next to the result of the recipe, and says so if it cannot tell whether they agree. In Claude Code, just say: "Save this question as unpaid."
+
+- `npx verge-lang run unpaid` prints `13`, and later `10`, or `0`. Without a name it lists the recipes.
+- Days move along. "This week" is always the present week, because the recipe says `{week_start}` and not a date.
+- For an API with a key, `run` takes the key that you connected on the page. On a server, set `VERGE_KEY`, or in code: `run(recipes.unpaid, { keys: { orders: { as: "bearer", value: token } } })`.
+
+When the API no longer has what the recipe rests on, there is no number, and the exit code is 1:
+
+```
+No result: the API has changed, and the recipe could be wrong.
+! orders[].status  gone
+Ask again to renew it: npx verge-lang save "How many orders are unpaid?" as unpaid
+```
+
+A recipe can count, list, add up, find an average, the largest or the smallest, or read one value. It cannot match the records of two APIs with each other, use the present hour, or judge. For those, ask the AI each time.

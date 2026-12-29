@@ -3,11 +3,11 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
-import { type Model, ollama, openai } from "../ai.js";
 import { connect } from "./api.js";
+import { modelOf } from "./model.js";
 import { CATALOG } from "./catalog.js";
 import { type Text, answer } from "./run.js";
-import { type Ai, FOLDER, readSettings, writeSettings } from "./settings.js";
+import { FOLDER, readSettings, writeSettings } from "./settings.js";
 import type { Lang } from "../messages.js";
 
 const OLLAMA = "http://localhost:11434";
@@ -32,8 +32,6 @@ export function startServer({ port = 4321, folder = FOLDER, ollamaUrl = OLLAMA, 
     if (!settings.ai && local?.[0]) settings.ai = { kind: "ollama", url: ollamaUrl, model: local[0] };
     return { apis: settings.apis.map(({ name, url, base, offers, key }) => ({ name, url: key?.as === "query" ? url.split("?")[0] : url, base, offers: offers.length, key: !!key })), ai: settings.ai && { kind: settings.ai.kind, url: settings.ai.url, model: settings.ai.model, key: !!settings.ai.key }, local: local ?? null, catalog: CATALOG.map(({ id, name, url, idea }) => ({ id, name, url, idea })) };
   };
-  const model = (ai: Ai): Model => (ai.kind === "ollama" ? roomy(ai) : openai({ model: ai.model, url: ai.url, key: ai.key }));
-
   const actions: Record<string, (body: any, res: ServerResponse) => Promise<unknown>> = {
     state,
     async add({ name, url, key, ready }) {
@@ -58,7 +56,7 @@ export function startServer({ port = 4321, folder = FOLDER, ollamaUrl = OLLAMA, 
       res.writeHead(200, { "content-type": "application/x-ndjson" });
       const write = (x: unknown) => res.write(JSON.stringify(x) + "\n");
       try {
-        write({ reply: await answer(model(settings.ai), settings.apis, String(question).slice(0, 4000), { texts: (Array.isArray(texts) ? texts as Text[] : []).slice(0, 10).map((x) => ({ name: String(x.name).slice(0, 80), text: String(x.text).slice(0, 100_000) })), history, now, lang: lang === "me" ? "me" : "en", signal: stop.signal, onStep: (step) => write({ step }) }) });
+        write({ reply: await answer(modelOf(settings.ai), settings.apis, String(question).slice(0, 4000), { texts: (Array.isArray(texts) ? texts as Text[] : []).slice(0, 10).map((x) => ({ name: String(x.name).slice(0, 80), text: String(x.text).slice(0, 100_000) })), history, now, lang: lang === "me" ? "me" : "en", signal: stop.signal, onStep: (step) => write({ step }) }) });
       } catch (e) { if (!stop.signal.aborted) write({ error: (e as Error).message }); }
       res.end();
       return undefined;
@@ -93,15 +91,6 @@ export function startServer({ port = 4321, folder = FOLDER, ollamaUrl = OLLAMA, 
     server.on("listening", () => done({ url: `http://localhost:${at()}`, close: () => { server.closeAllConnections(); server.close(); } }));
     server.listen(port, "127.0.0.1");
   });
-}
-
-/** Ollama silently drops the beginning of what does not fit, so it is told how much room is needed. */
-function roomy(ai: Ai): Model {
-  return (request) => {
-    const letters = request.messages.reduce((n, m) => n + m.content.length, 0);
-    const room = [8192, 16_384, 32_768, 65_536].find((n) => letters / 3 + 1500 < n) ?? 131_072;
-    return ollama({ model: ai.model, url: ai.url, think: false, options: { num_ctx: room } })(request);
-  };
 }
 
 export function openBrowser(url: string): void {

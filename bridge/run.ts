@@ -46,7 +46,7 @@ const full = (a: Api, question: string) => `## ${a.name} (${a.base})\n${a.about 
 export function instructions(apis: Api[], question: string, now: string, texts: Text[] = [], others: Api[] = [], lang: Lang = "en"): string {
   const has = apis.length + others.length > 0;
   const actions = [
-    ...(has ? ['to get data: {"do":"call","api":"<name>","path":"/path?with=parameters"}', 'to count, sum, or find the largest or smallest in the data that came last: {"do":"compute","op":"count|sum|average|max|min","field":"<name.of.field>","where":"<field = value and field > 5, or null>"}'] : []),
+    ...(has ? ['to get data: {"do":"call","api":"<name>","path":"/path?with=parameters"}', 'to count, list, sum, or find the largest or smallest in the data that came last: {"do":"compute","op":"count|list|sum|average|max|min","field":"<name.of.field; for list, the fields to show>","where":"<field = value and field > 5; empty is = null; or null for all>"}'] : []),
     ...(others.length ? ['to see what another API offers: {"do":"look","api":"<name>"}'] : []),
     `to answer: {"do":"answer","text":"<the answer>"${texts.length ? ',"quote":"<passage of a pasted text that proves it, copied letter for letter, or null>"' : ""}}`,
     'if the sources cannot answer it: {"do":"cannot","text":"<one sentence that says so>"}',
@@ -60,7 +60,7 @@ Rules:
 - Never state a current fact, number or date that does not come from a source.${has ? (texts.length ? " Call an API first, unless a pasted text holds the answer." : " Call first.") : ""}${has ? `
 - Change the parameters of an example to fit the question: place, dates, fields. You may use your own knowledge for codes and coordinates.
 - If a call fails, read the reason and try differently.
-- Long lists are shown shortened. Do not count, add up or compare them yourself: use compute.` : ""}
+- Long lists are shown shortened. Do not count, search, add up or compare them yourself: use compute.` : ""}
 - Do not guess what the sources cannot answer.
 - Give the figures from the data that the answer rests on, with their units. In a comparison, give both.${has ? `
 - Say which place and time they are for, above all if the question did not say it. Ask for times in the person's time zone where the API allows it.` : ""}

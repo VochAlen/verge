@@ -13,6 +13,7 @@ Svaki primjer je situacija, šta kucaš i šta dobiješ. API je izmišljena prod
 | [Podaci izgledaju čudno](#5-podaci-izgledaju-čudno) | dva reda koda, bez AI-ja |
 | [Dva sistema se ne slažu](#6-dva-sistema-se-ne-slažu) | Claude Code sa dvije adrese |
 | [Korisnici traže još jedan filter](#7-korisnici-traže-još-jedan-filter) | polje „Pitaj“ u tvojoj aplikaciji |
+| [Isto pitanje svakog dana](#8-isto-pitanje-svakog-dana) | `save` i `run` |
 
 ## Instalacija u Claude Code
 
@@ -153,3 +154,30 @@ Jedno polje „Pitaj“ umjesto sljedećih pet filtera. Cijela serverska strana 
 - „Koji tenderi za IT opremu ističu do petka?“
 
 Nije za ekran koji mora da se otvori odmah: odgovor traje nekoliko sekundi. Odgovara iz onoga što adresa vrati, pa mu daj adresu koja vraća sve o čemu korisnik može pitati.
+
+## 8. Isto pitanje svakog dana
+
+Jednom poveži API i AI na stranici (`npx verge-lang start`). Zatim:
+
+```
+> npx verge-lang save "Koliko narudžbi nije plaćeno?" as neplacene --lang me
+Odgovor: Nije plaćeno 13 narudžbi.
+Recept: 13
+Sačuvano u verge.recipes.json. Od sada bez AI-ja: npx verge-lang run neplacene
+```
+
+Verge pokaže odgovor AI-ja pored rezultata recepta, i kaže ako ne može da utvrdi da li se slažu. U Claude Code-u samo reci: „Sačuvaj ovo pitanje kao neplacene.“
+
+- `npx verge-lang run neplacene` ispiše `13`, a kasnije `10` ili `0`. Bez imena nabraja recepte.
+- Dani se pomjeraju. „Ove sedmice“ je uvijek tekuća sedmica, jer u receptu piše `{week_start}`, a ne datum.
+- Za API sa ključem `run` uzima ključ koji si povezao na stranici. Na serveru postavi `VERGE_KEY`, ili u kodu: `run(recepti.neplacene, { keys: { orders: { as: "bearer", value: token } } })`.
+
+Kad API više nema ono na čemu recept počiva, nema ni broja, a izlazni kod je 1:
+
+```
+Nema rezultata: API se promijenio i recept bi mogao da pogriješi.
+! orders[].status  nema ga više
+Pitaj ponovo da ga obnoviš: npx verge-lang save "Koliko narudžbi nije plaćeno?" as neplacene
+```
+
+Recept može da broji, izlista, sabere, nađe prosjek, najveće ili najmanje, ili pročita jednu vrijednost. Ne može da upari zapise iz dva API-ja, da koristi trenutni sat, niti da procjenjuje. Za to svaki put pitaj AI.

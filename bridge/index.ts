@@ -3,6 +3,7 @@ export { type Api, type NewApi, connect } from "./api.js";
 export { type Change, type Seen, compare, describe, remember } from "../data/changed.js";
 export { type Computed, type Op, type Question, compute } from "./compute.js";
 export { type AnswerOptions, type Reply, type Step, type Text, type Turn, answer } from "./run.js";
+export { type Keys, type PartResult, type Recipe, type Part, RecipeError, type RunOptions, type RunResult, type Saved, run, save, show } from "./recipe.js";
 export { createMcp, serveMcp } from "./mcp.js";
 export { warnings } from "./warn.js";
 export { startServer } from "./server.js";

@@ -3,6 +3,8 @@ export type Lang = "en" | "me";
 export const USAGE = `Usage:
   verge start                       open Verge in the browser: connect APIs and an AI, and just ask
   verge mcp [address ...]           the same for Claude Code, Cursor and other MCP clients
+  verge save "question" as <name>   ask once, and keep the way to the answer in verge.recipes.json
+  verge run [name]                  run it without AI, on the data of this moment; without a name, list them
   verge changed [address or name ...] [-o seen.json] [--accept]
                                     say how an API differs from the first time; exit code 1 if it can break a program
   verge ask <task.ask> <text> [--model name] [--url address] [-o out.json]
@@ -136,6 +138,8 @@ const me = {
   [USAGE]: `Upotreba:
   verge start                           otvara Verge u pregledaču: poveži API-je i AI, i samo pitaj
   verge mcp [adresa ...]                isto za Claude Code, Cursor i druge MCP klijente
+  verge save "pitanje" as <ime>         pita jednom i čuva put do odgovora u verge.recipes.json
+  verge run [ime]                       izvršava ga bez AI-ja, na podacima ovog trenutka; bez imena ih nabraja
   verge changed [adresa ili ime ...] [-o vidjeno.json] [--accept]
                                         kaže po čemu se API razlikuje od prvog puta; izlazni kod je 1 ako to može pokvariti program
   verge ask <zadatak.ask> <tekst> [--model ime] [--url adresa] [-o izlaz.json]
@@ -173,6 +177,18 @@ Opcije:
   "Right: {0} of {1}.": "Tačno: {0} od {1}.",
   "Say which model to use, e.g. --model qwen3.5:2b, or use --show to copy the request into any chat.": "Navedi model, npr. --model qwen3.5:2b, ili sa --show kopiraj pitanje u bilo koji chat.",
   "Verge is running at {0}. Press Ctrl+C to stop.": "Verge radi na {0}. Ctrl+C za kraj.",
+  "Connect an API and an AI first, with verge start.": "Prvo poveži API i AI, sa verge start.",
+  "{0} cannot be a name. Use letters, digits, - and _.": "{0} ne može biti ime. Koristi slova, cifre, - i _.",
+  "Answer": "Odgovor",
+  "Recipe": "Recept",
+  "There is no recipe for this: {0}": "Za ovo nema recepta: {0}",
+  "Compare the two: Verge could not tell whether they say the same.": "Uporedi ih: Verge ne može da utvrdi da li govore isto.",
+  "Saved in {0}. From now on without AI: npx verge-lang run {1}": "Sačuvano u {0}. Od sada bez AI-ja: npx verge-lang run {1}",
+  "There is no recipe named {0} in {1}.": "Nema recepta sa imenom {0} u {1}.",
+  "There are no recipes yet. Make one with: npx verge-lang save \"a question\" as name": "Još nema recepata. Napravi ga sa: npx verge-lang save \"pitanje\" as ime",
+  "Something about the API is new, so look at the result:": "U API-ju ima nečeg novog, pa pogledaj rezultat:",
+  "No result: the API has changed, and the recipe could be wrong.": "Nema rezultata: API se promijenio i recept bi mogao da pogriješi.",
+  "Ask again to renew it: npx verge-lang save \"{0}\" as {1}": "Pitaj ponovo da ga obnoviš: npx verge-lang save \"{0}\" as {1}",
   "No API is connected. Name an address, or connect one with verge start.": "Nijedan API nije povezan. Navedi adresu ili ga poveži sa verge start.",
   "There is no connected API named {0}.": "Nema povezanog API-ja sa imenom {0}.",
   "remembered. Run the same command later to see what has changed.": "zapamćeno. Pokreni istu komandu kasnije da vidiš šta se promijenilo.",

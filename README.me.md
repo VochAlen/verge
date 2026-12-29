@@ -75,7 +75,31 @@ export async function POST(request: Request) {
 
 Odgovor važi samo za ono što adresa vrati. Ako API šalje stranicu po stranicu, to je jedna stranica, a ne sve.
 
-### 3. Bez programiranja
+### 3. Pitaj jednom, poslije radi bez AI-ja
+
+Većina pitanja se ponavlja svakog dana. Neka AI jednom nađe put, a Verge ga zapamti:
+
+```bash
+npx verge-lang save "Koliko narudžbi nije plaćeno?" as neplacene --lang me
+npx verge-lang run neplacene
+```
+
+```
+13
+```
+
+Ako sjutra tri budu plaćene, ista komanda kaže `10`. Pamti se put, a ne broj: svaki put se API čita iznova. Ne košta ništa, ne treba ključ za model i svaki put računa na isti način. U tvojoj aplikaciji:
+
+```ts
+import { run } from "verge-lang/bridge";
+import recepti from "./verge.recipes.json" with { type: "json" };
+
+const { value } = await run(recepti.neplacene);
+```
+
+Ako se API promijeni tako da bi broj mogao biti pogrešan, dobiješ razlog, a ne broj. Recepti su u jednom malom fajlu, bez ključeva, koji možeš pročitati i čuvati u Gitu. [Više o receptima](docs/examples.me.md#8-isto-pitanje-svakog-dana)
+
+### 4. Bez programiranja
 
 ```bash
 npx verge-lang start --lang me
@@ -85,7 +109,7 @@ Otvara se stranica na tvom računaru, gdje povežeš API-je i pitaš. Devet izvo
 
 API-ji koje ovdje povežeš, i oni koji traže ključ, dostupni su i u editoru: koristi `verge-lang mcp` bez adresa.
 
-### 4. Kad se promijeni API koji nije tvoj
+### 5. Kad se promijeni API koji nije tvoj
 
 Pokreni ovo jednom dok sve radi, i ponovo kad nešto prestane:
 
@@ -100,7 +124,7 @@ npx verge-lang changed https://api.example.com/orders --lang me
 
 Redovi sa `!` mogu pokvariti program i tada komanda vraća grešku. Zato može i da [radi svakog jutra u GitHub Actions](docs/examples.me.md#3-saznaj-prije-korisnika) i javi ti prije nego što primijete korisnici.
 
-### 5. Bez ikakvog AI-ja
+### 6. Bez ikakvog AI-ja
 
 Šema iz živog API-ja, i šta ne valja u njegovim podacima:
 
@@ -108,7 +132,7 @@ Redovi sa `!` mogu pokvariti program i tada komanda vraća grešku. Zato može i
 npx verge-lang infer https://api.example.com/orders --to zod
 ```
 
-**[Sedam primjera iz prakse](docs/examples.me.md)**, svaki sa onim što kucaš i što dobiješ.
+**[Osam primjera iz prakse](docs/examples.me.md)**, svaki sa onim što kucaš i što dobiješ.
 
 Potreban je [Node.js](https://nodejs.org) 20 ili noviji. Za rad ne treba nijedan drugi paket.
 
@@ -129,6 +153,7 @@ Adresa je vratila 92 zemljotresa. Model, i to besplatan, vidio je prvih 6; najja
 | Model napamet sabira dugačku listu. | Verge sam broji, sabira i nalazi najveće ili najmanje, i to po svim zapisima koji su stigli. |
 | Trideset API-ja u jednom upitu zbuni mali model. | Prvo izabere nekoliko koji odgovaraju pitanju i vidi samo njih. |
 | Pitaš o ugovoru i nadaš se. | Vidiš mjesto u tekstu i broj reda. Ako toga nema u tekstu, odgovor se odbija. |
+| Isto pitanje svakog dana troši poziv modela. | Pita se jednom. Poslije recept radi bez AI-ja. |
 | Model ne zna, a ipak odgovori. | Može reći da API-ji to nemaju, i to se računa kao dobar odgovor. |
 | Jedna narudžba ima `"seats": "3"`, a jedna `-4`. Saznaš tek u produkciji. | `zapis 7, seats: "3" (stigao kao tekst, a ne kao broj)` |
 | Agent sa tvojim ključem mogao bi i da briše. | Samo GET, samo ispod adrese koju si dao. Ključevi nikad ne idu pred model. |

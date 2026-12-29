@@ -75,7 +75,31 @@ export async function POST(request: Request) {
 
 An answer covers only what the address returns. If the API sends one page at a time, that is one page and not everything.
 
-### 3. Without programming
+### 3. Ask once, then run it without AI
+
+Most questions come back every day. Let the AI find the way once, and keep it:
+
+```bash
+npx verge-lang save "How many orders are unpaid?" as unpaid
+npx verge-lang run unpaid
+```
+
+```
+13
+```
+
+Tomorrow the same command says `10`, if three were paid. What is kept is the way, not the number: each run reads the API anew. It costs nothing, needs no key for a model, and works it out the same way each time. In your app:
+
+```ts
+import { run } from "verge-lang/bridge";
+import recipes from "./verge.recipes.json" with { type: "json" };
+
+const { value } = await run(recipes.unpaid);
+```
+
+If the API changes so that the number could be wrong, you get the reason and no number. The recipes are in one small file, without keys, that you can read and commit. [More about recipes](docs/examples.md#8-the-same-question-every-day)
+
+### 4. Without programming
 
 ```bash
 npx verge-lang start
@@ -85,7 +109,7 @@ This opens a page on your computer, where you connect APIs and ask. Nine sources
 
 APIs that you connect here, also those that need a key, are there in your editor too: use `verge-lang mcp` without addresses.
 
-### 4. When an API that is not yours changes
+### 5. When an API that is not yours changes
 
 Run this once while everything works, and again when something does not:
 
@@ -100,7 +124,7 @@ npx verge-lang changed https://api.example.com/orders
 
 Lines with `!` can break a program, and make the command fail. So it can also [run every morning in GitHub Actions](docs/examples.md#3-hear-about-it-before-your-users-do) and tell you before your users do.
 
-### 5. Without any AI
+### 6. Without any AI
 
 A schema out of a live API, and what is wrong with its data:
 
@@ -108,7 +132,7 @@ A schema out of a live API, and what is wrong with its data:
 npx verge-lang infer https://api.example.com/orders --to zod
 ```
 
-**[Seven examples from practice](docs/examples.md)**, each with what you type and what you get.
+**[Eight examples from practice](docs/examples.md)**, each with what you type and what you get.
 
 You need [Node.js](https://nodejs.org) 20 or newer. Verge has no runtime dependencies.
 
@@ -129,6 +153,7 @@ The address returned 92 earthquakes. The model, a free one, was shown the first 
 | The model adds up a long list in its head. | Verge counts, adds up and finds the largest or smallest itself, over every record that came. |
 | Thirty APIs in one prompt confuse a small model. | It first picks the few that fit the question, and sees only those. |
 | You ask about a contract, and hope. | The passage is shown with its line. If it does not stand in the text, it is refused. |
+| The same question costs a call to the model every day. | It is asked once. After that, the recipe runs without AI. |
 | The model does not know, and answers anyway. | It can say that the APIs do not have it, and that counts as a good answer. |
 | One order has `"seats": "3"` and one has `-4`. You find out in production. | `record 7, seats: "3" (arrived as text, not as a number)` |
 | An agent with your key could also delete. | Only GET, only below the address you gave. Keys are never put in front of the model. |
