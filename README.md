@@ -4,7 +4,19 @@
 
 [Crnogorski](README.me.md)
 
-**Connects any AI to any API, and checks the answer against the data.**
+**Paste one address, and your AI can use that API. No tool, schema or description to write.**
+
+Then paste a completely different API. Your AI can now use both, still without a line of code, and in the same answer.
+
+In Claude Code, with two APIs of your own:
+
+```bash
+claude mcp add --transport stdio verge -- npx -y verge-lang mcp https://api.example.com/orders https://api.other.com/v1/stock
+```
+
+Now ask in plain words. Verge finds out what each API returns, lets the AI write the requests, and checks the numbers in the answer against the data.
+
+## A real answer
 
 ![Two real answers, one in Montenegrin and one in English, to the question: What was the strongest earthquake this week? Magnitude 5.8, 216 km southeast of Lorengau, Papua New Guinea, on 27 December 2026 at 21:29 UTC. Source: earthquake.usgs.gov](assets/example.png)
 
@@ -22,7 +34,7 @@ npx verge-lang start
 
 Nine sources that need no key are one click away: weather, sea, air, places, exchange rates, earthquakes, countries, tech news and npm. You can also paste a text, such as a contract, and ask about it.
 
-**In Claude Code:**
+**In Claude Code**, with the APIs that you connected on the page, also those that need a key:
 
 ```bash
 claude mcp add --transport stdio verge -- npx -y verge-lang mcp
@@ -34,7 +46,7 @@ claude mcp add --transport stdio verge -- npx -y verge-lang mcp
 { "mcpServers": { "verge": { "command": "npx", "args": ["-y", "verge-lang", "mcp"] } } }
 ```
 
-APIs that you connect on the page are there in your editor too. For one project, you can name them instead: `verge-lang mcp https://api.example.com/orders`.
+You can also name the addresses after `mcp`, as in the first example. Then only those are used.
 
 **In your own program:**
 
@@ -56,6 +68,7 @@ The answer covers only what the address returns. With `?limit=20` in it, or an A
 | Without Verge | With Verge |
 |---|---|
 | You write a tool, a schema and a description for each API. | You paste one address that works. An OpenAPI description helps, but is not needed. |
+| The second API is the same work again. | You paste a second address. |
 | The model says "about 17 degrees", and you believe it or not. | Each number is looked up in what the API sent. A wrong one goes back to the model; if it stays, you are warned. |
 | "It is warmer in Tivat." | It is asked to give the figures: 9.8 °C against −0.4 °C. |
 | The model adds up a long list in its head. | Verge counts, adds up and finds the largest or smallest itself, over every record that came. |

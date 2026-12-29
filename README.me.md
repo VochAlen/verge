@@ -4,7 +4,19 @@
 
 [English](README.md)
 
-**Povezuje bilo koji AI sa bilo kojim API-jem i provjerava odgovor prema podacima.**
+**Zalijepi jednu adresu i tvoj AI zna da koristi taj API. Bez pisanja alata, šeme i opisa.**
+
+Zatim zalijepi potpuno drugačiji API. Tvoj AI sada zna da koristi oba, i dalje bez ijednog reda koda, i to u istom odgovoru.
+
+U Claude Code-u, sa dva tvoja API-ja:
+
+```bash
+claude mcp add --transport stdio verge -- npx -y verge-lang mcp https://api.example.com/orders https://api.other.com/v1/stock
+```
+
+Sada pitaj običnim riječima. Verge sam sazna šta koji API vraća, pusti AI da napiše zahtjeve i provjeri brojeve iz odgovora prema podacima.
+
+## Stvaran odgovor
 
 ![Dva stvarna odgovora, na crnogorskom i na engleskom, na pitanje: Koji je bio najjači zemljotres ove sedmice? Jačine 5,8, 216 km jugoistočno od Lorengaua, Papua Nova Gvineja, 27. decembra 2026. Izvor: earthquake.usgs.gov](assets/example.png)
 
@@ -22,7 +34,7 @@ npx verge-lang start
 
 Devet izvora bez ključa dodaje se jednim klikom: vrijeme, more, vazduh, mjesta, kursna lista, zemljotresi, države, tehnološke vijesti i npm. Možeš i zalijepiti tekst, npr. ugovor, i pitati o njemu.
 
-**U Claude Code-u:**
+**U Claude Code-u**, sa API-jima koje si povezao na stranici, i onima koji traže ključ:
 
 ```bash
 claude mcp add --transport stdio verge -- npx -y verge-lang mcp
@@ -34,7 +46,7 @@ claude mcp add --transport stdio verge -- npx -y verge-lang mcp
 { "mcpServers": { "verge": { "command": "npx", "args": ["-y", "verge-lang", "mcp"] } } }
 ```
 
-API-ji koje povežeš na stranici dostupni su i u editoru. Za jedan projekat možeš ih i navesti: `verge-lang mcp https://api.example.com/orders`.
+Adrese možeš i navesti iza `mcp`, kao u prvom primjeru. Tada se koriste samo one.
 
 **U svom programu:**
 
@@ -56,6 +68,7 @@ Odgovor važi samo za ono što adresa vrati. Ako u njoj stoji `?limit=20`, ili A
 | Bez Verge-a | Sa Verge-om |
 |---|---|
 | Za svaki API pišeš alat, šemu i opis. | Zalijepiš jednu adresu koja radi. OpenAPI opis pomaže, ali nije obavezan. |
+| Za drugi API isti posao iz početka. | Zalijepiš drugu adresu. |
 | Model kaže „oko 17 stepeni“, a ti vjeruješ ili ne. | Svaki broj se traži u onome što je API poslao. Pogrešan se vraća modelu, a ako ostane, dobiješ upozorenje. |
 | „U Tivtu je toplije.“ | Traži se da navede brojeve: 9,8 °C prema −0,4 °C. |
 | Model napamet sabira dugačku listu. | Verge sam broji, sabira i nalazi najveće ili najmanje, i to po svim zapisima koji su stigli. |
