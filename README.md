@@ -6,10 +6,24 @@
 
 **Lets an AI read your APIs. You give it an address, and you can ask about the data in plain words.**
 
-You do not write a tool, a schema or a description for each API. Paste one address, then a completely different one, and the AI can use both, even in the same answer. Verge only reads, and it checks the numbers in the answer against what the API sent.
+**In short:**
+
+1. Paste the address of any JSON API and ask. There is no tool, schema or description to write.
+2. The AI only finds the way. Verge reads, counts and compares, and checks the numbers in the answer against what the API sent.
+3. A question that worked can be kept as a recipe: after that it runs without AI, or opens as a link.
 
 > **You:** Which orders have no price, and what is the largest one?\
 > **Verge:** finds out what the API returns → lets the AI write the request → counts and compares over all records → checks the answer
+
+## Will it work with my API?
+
+| | |
+|---|---|
+| **Yes** | It answers a GET request with JSON, without a key or with a fixed one: Bearer, a header, or in the address. |
+| **Only in part** | It sends one page at a time. Then an answer, also a count or a largest, covers **only what the address returned**, and Verge does not go on to the next page. Ask for a larger page, if the API allows it. |
+| **No** | Signing in through OAuth, tokens that renew themselves, GraphQL, XML, POST, or anything that writes. |
+
+This is on purpose: only GET, only JSON, only what the address returns. So nothing can be changed or deleted by mistake, and you can always see what an answer rests on.
 
 ## Let a small model do it
 
@@ -24,7 +38,7 @@ Verge is not a small AI. It is what lets a small one answer questions about live
 
 A large model also spends power on what it need not do: remembering facts, and arithmetic in its head. And what repeats costs nothing more: if a thousand people open an answer that you sent as a link, the model has worked once.
 
-An example from an ordinary computer: asked for the strongest earthquake of the week, a model of 3 GB (`qwen3.5:2b`) refused, although the API was connected. Now Verge leaves such a model only the choices that make sense, and the same one led to the right answer: 5.8, near Lorengau. In its sentence it still got a direction wrong. The recipe, which Verge works out from the data, did not. One example is not a measurement, so there is [a test of 20 questions](bench/README.md) that you can run with your own model.
+An example from an ordinary computer: asked for the strongest earthquake of the week, a model of 3 GB (`qwen3.5:2b`) refused, although the API was connected. Now Verge leaves such a model only the choices that make sense, and the same one led to the right answer: 5.8, near Lorengau. In its sentence it still got a direction wrong. The recipe, which Verge works out from the data, did not. One example is not a measurement, so there is [a test](bench/README.md) that asks the same model the same questions about the same data, with and without Verge. You can run it with your own.
 
 It works for what an API holds and what can be read, counted or compared. Advice, writing and reasoning still need a model that is good at them.
 
@@ -114,7 +128,65 @@ import recipes from "./verge.recipes.json" with { type: "json" };
 const { value } = await run(recipes.unpaid);
 ```
 
-If the API changes so that the number could be wrong, you get the reason and no number. The recipes are in one small file, without keys, that you can read and commit. [More about recipes](docs/examples.md#8-the-same-question-every-day)
+The recipes are in one small file, without keys, that you can read and commit. [More about recipes](docs/examples.md#8-the-same-question-every-day)
+
+<details>
+<summary><b>What a recipe looks like</b></summary>
+
+It is data, not code. It says what to read and what to count:
+
+```json
+{
+ "version": 1,
+ "question": "How many orders are unpaid this month?",
+ "saved": "2026-12-29T10:00:00.000Z",
+ "zone": "Europe/Podgorica",
+ "parts": [
+  {
+   "label": "unpaid",
+   "api": "shop",
+   "base": "https://api.example.com",
+   "path": "/orders?from={month_start}",
+   "op": "count",
+   "where": "status = 'unpaid'",
+   "table": "",
+   "fields": ["status"],
+   "seen": {
+    "version": 1,
+    "when": "2026-12-29T10:00:00.000Z",
+    "parts": {
+     "[].status": { "of": 30, "present": 30, "filled": 30, "types": { "text": 30 }, "choices": ["paid", "unpaid"] }
+    }
+   }
+  }
+ ]
+}
+```
+
+`{month_start}` becomes the first day of the present month at every run. `seen` is how the data looked when the recipe was saved; the other fields are left out here. It holds no records and no answer, but it does hold the few values that keep repeating in a field, such as `paid` and `unpaid`. Look at them before you publish the file.
+
+</details>
+
+#### When the API changes
+
+| What changed | What `run` does | Exit code |
+|---|---|---|
+| A field that the recipe uses is gone or renamed | No number, only the reason | 1 |
+| Dates in the condition are written in another way | No number, only the reason | 1 |
+| A number now arrives as text, or text as a number | A number **and a warning** | 0 |
+| A new value in the condition, such as `open` instead of `unpaid` | A number **and a warning**, if at least 20 records were there when it was saved. With fewer there is **no warning** | 0 |
+| A new field that the recipe does not use | The number, as before | 0 |
+| The API does not answer, or refuses | No number, only the reason | 2 |
+
+A renamed field looks like this:
+
+```
+No result: the API has changed, and the recipe could be wrong.
+! status  gone
+Ask again to renew it: npx verge-lang save "How many orders are unpaid?" as unpaid
+```
+
+So a `0` where you never had one deserves a look. Warnings go to stderr, the number to stdout. In your app, `run` throws a `RecipeError` where there is no number, and puts the warnings in `warnings`.
 
 ### 4. Send the answer as a link
 
@@ -192,14 +264,32 @@ The address returned 92 earthquakes. The model, a free one, was shown the first 
 | One order has `"seats": "3"` and one has `-4`. You find out in production. | `record 7, seats: "3" (arrived as text, not as a number)` |
 | An agent with your key could also delete. | Only GET, only below the address you gave. Keys are never put in front of the model. |
 
-## What it does not do
+## Security
 
-- **It does not write.** No orders, no changes. That is on purpose.
+**What Verge does**
+
+- **It only reads.** Every request to an API is a GET, and it stays below the address that you connected. The model cannot send it anywhere else.
+- **Redirects:** followed at most three times, and only on the same origin. To another one it stops, says where it was sent, and the key does not go along.
+- **Keys** are never shown to the model, and are never in a recipe or a link. They are in `~/.verge/settings.json` as plain text.
+- **A link from a stranger** is data and not code. Each part of it is checked, `run` prints which host it reads, and it gets a key only if you connected that same address yourself.
+- **The local page** listens on `127.0.0.1` only. It refuses requests with another host name, which is what DNS rebinding needs, and those without its token.
+- An answer over 5 MB or slower than 20 seconds is cut off.
+
+**What it does not do yet**
+
+- **There is no SSRF protection for outgoing requests.** Verge reads the address that it is given, also `localhost` and your own network, because your own APIs are often there. `share` refuses to make a link to such an address, but **`run` does not refuse one that somebody else made**. It says where it reads, and does not wait for your consent.
+- **It does not protect outgoing requests from DNS rebinding:** a name that looks public may lead into your network.
+- **An OpenAPI description decides where the requests go,** also to another host, and the key goes there too. Use a key only with a description that you trust.
+
+So do not run links from strangers on a server, or on a machine that reaches things which others should not. On such a machine, let a firewall limit where Verge can go.
+
+Found something? Please report it [privately on GitHub](https://github.com/VochAlen/verge/security/advisories/new), or open an issue without the details.
+
+## What else it does not do
+
 - **It does not prove that an answer is right.** It proves that the numbers are in the data. The model can still pick the wrong one, or have the wrong thing counted, so the data is always shown.
-- **Only JSON.** For XML and GraphQL there are better tools.
 - **It is not the strongest choice for a large API with a good OpenAPI description** that you also want to write to. There are MCP servers made for that.
 - The model you choose sees the question, the data and the texts you paste. With Ollama on your computer, they stay there. Connect only APIs you trust: text from one could mislead a model into sending something to another.
-- Keys are kept in `~/.verge/settings.json` as plain text, readable by your user only.
 
 ## More
 

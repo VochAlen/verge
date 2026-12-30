@@ -1,7 +1,7 @@
 {
   "name": "verge-lang",
   "version": "1.23.0",
-  "description": "Lets an AI read your APIs: paste an address and ask about the data in plain words. No tools or schemas to write. MCP server, library and local page.",
+  "description": "Ask JSON APIs in plain words, with any AI, even a small local one. Read-only: only GET, only JSON, only what the address returns. MCP server, library and local page.",
   "keywords": [
     "mcp",
     "mcp-server",

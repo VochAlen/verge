@@ -6,10 +6,24 @@
 
 **Omogućava da AI čita tvoje API-je. Daš mu adresu i o podacima pitaš običnim riječima.**
 
-Ne pišeš alat, šemu i opis za svaki API. Zalijepiš jednu adresu, zatim potpuno drugačiju, i AI zna da koristi obje, čak i u istom odgovoru. Verge samo čita, a brojeve iz odgovora provjerava prema onome što je API poslao.
+**Ukratko:**
+
+1. Zalijepiš adresu bilo kog JSON API-ja i pitaš. Ne pišeš ni alat, ni šemu, ni opis.
+2. AI samo nađe put. Verge čita, broji i poredi, i provjerava brojeve iz odgovora prema onome što je API poslao.
+3. Pitanje koje je uspjelo možeš sačuvati kao recept: poslije radi bez AI-ja, ili se otvara kao link.
 
 > **Ti:** Koje narudžbe nemaju cijenu i koja je najveća?\
 > **Verge:** sazna šta API vraća → pusti AI da napiše zahtjev → broji i poredi po svim zapisima → provjeri odgovor
+
+## Radi li sa mojim API-jem?
+
+| | |
+|---|---|
+| **Da** | Na GET zahtjev odgovara JSON-om, bez ključa ili sa stalnim ključem: Bearer, u zaglavlju ili u adresi. |
+| **Samo djelimično** | Šalje stranicu po stranicu. Tada odgovor, pa i broj ili najveće, važi **samo za ono što je adresa vratila**, a Verge ne ide na sljedeću stranicu. Zatraži veću stranicu, ako API to dozvoljava. |
+| **Ne** | Prijava preko OAuth-a, tokeni koji se sami obnavljaju, GraphQL, XML, POST, ili bilo šta što upisuje. |
+
+To je namjerno: samo GET, samo JSON, samo ono što adresa vrati. Zato se ništa ne može greškom promijeniti ili obrisati, i uvijek vidiš na čemu odgovor počiva.
 
 ## Prepusti to malom modelu
 
@@ -24,7 +38,7 @@ Verge nije mali AI. On omogućava da mali AI odgovori na pitanja o živim podaci
 
 Veliki model troši snagu i na ono što ne mora: da pamti činjenice i računa napamet. A ono što se ponavlja ne košta više ništa: ako hiljadu ljudi otvori odgovor koji si poslao kao link, model je radio jednom.
 
-Primjer sa običnog računara: na pitanje o najjačem zemljotresu sedmice, model od 3 GB (`qwen3.5:2b`) je odustao, iako je API bio povezan. Sada Verge takvom modelu ostavlja samo izbore koji imaju smisla, i isti model je doveo do tačnog odgovora: 5,8, kod Lorengaua. U svojoj rečenici je i dalje pogriješio stranu svijeta. Recept, koji Verge računa iz podataka, nije. Jedan primjer nije mjerenje, zato postoji [test od 20 pitanja](bench/README.md) koji možeš pokrenuti sa svojim modelom.
+Primjer sa običnog računara: na pitanje o najjačem zemljotresu sedmice, model od 3 GB (`qwen3.5:2b`) je odustao, iako je API bio povezan. Sada Verge takvom modelu ostavlja samo izbore koji imaju smisla, i isti model je doveo do tačnog odgovora: 5,8, kod Lorengaua. U svojoj rečenici je i dalje pogriješio stranu svijeta. Recept, koji Verge računa iz podataka, nije. Jedan primjer nije mjerenje, zato postoji [test](bench/README.md) koji istom modelu postavlja ista pitanja o istim podacima, sa Verge-om i bez njega. Možeš ga pokrenuti sa svojim.
 
 Važi za ono što postoji u nekom API-ju i što se može pročitati, izbrojati ili uporediti. Za savjet, pisanje i razmišljanje i dalje treba model koji je u tome dobar.
 
@@ -114,7 +128,65 @@ import recepti from "./verge.recipes.json" with { type: "json" };
 const { value } = await run(recepti.neplacene);
 ```
 
-Ako se API promijeni tako da bi broj mogao biti pogrešan, dobiješ razlog, a ne broj. Recepti su u jednom malom fajlu, bez ključeva, koji možeš pročitati i čuvati u Gitu. [Više o receptima](docs/examples.me.md#8-isto-pitanje-svakog-dana)
+Recepti su u jednom malom fajlu, bez ključeva, koji možeš pročitati i čuvati u Gitu. [Više o receptima](docs/examples.me.md#8-isto-pitanje-svakog-dana)
+
+<details>
+<summary><b>Kako izgleda recept</b></summary>
+
+To su podaci, a ne kod. Piše šta da se pročita i šta da se izbroji:
+
+```json
+{
+ "version": 1,
+ "question": "Koliko narudžbi ovog mjeseca nije plaćeno?",
+ "saved": "2026-12-29T10:00:00.000Z",
+ "zone": "Europe/Podgorica",
+ "parts": [
+  {
+   "label": "unpaid",
+   "api": "shop",
+   "base": "https://api.example.com",
+   "path": "/orders?from={month_start}",
+   "op": "count",
+   "where": "status = 'unpaid'",
+   "table": "",
+   "fields": ["status"],
+   "seen": {
+    "version": 1,
+    "when": "2026-12-29T10:00:00.000Z",
+    "parts": {
+     "[].status": { "of": 30, "present": 30, "filled": 30, "types": { "text": 30 }, "choices": ["paid", "unpaid"] }
+    }
+   }
+  }
+ ]
+}
+```
+
+`{month_start}` pri svakom pokretanju postaje prvi dan tekućeg mjeseca. `seen` govori kako su podaci izgledali kad je recept sačuvan; ostala polja su ovdje izostavljena. U njemu nema zapisa ni odgovora, ali ima onih nekoliko vrijednosti koje se u polju ponavljaju, kao što su `paid` i `unpaid`. Pogledaj ih prije nego što fajl objaviš.
+
+</details>
+
+#### Kad se API promijeni
+
+| Šta se promijenilo | Šta uradi `run` | Izlazni kod |
+|---|---|---|
+| Polja koje recept koristi više nema, ili je preimenovano | Nema broja, samo razlog | 1 |
+| Datumi u uslovu pišu se drugačije | Nema broja, samo razlog | 1 |
+| Broj sada stiže kao tekst, ili tekst kao broj | Broj **i upozorenje** | 0 |
+| Nova vrijednost u uslovu, npr. `open` umjesto `unpaid` | Broj **i upozorenje**, ako je pri čuvanju bilo bar 20 zapisa. Sa manje zapisa **nema upozorenja** | 0 |
+| Novo polje koje recept ne koristi | Broj, kao i prije | 0 |
+| API ne odgovara ili odbija | Nema broja, samo razlog | 2 |
+
+Preimenovano polje izgleda ovako:
+
+```
+Nema rezultata: API se promijenio i recept bi mogao da pogriješi.
+! status  nema ga više
+Pitaj ponovo da ga obnoviš: npx verge-lang save "Koliko narudžbi nije plaćeno?" as neplacene
+```
+
+Zato pogledaj svaku `0` tamo gdje je nikad nije bilo. Upozorenja idu na stderr, a broj na stdout. U tvojoj aplikaciji `run` baca `RecipeError` tamo gdje nema broja, a upozorenja su u `warnings`.
 
 ### 4. Pošalji odgovor kao link
 
@@ -192,14 +264,32 @@ Adresa je vratila 92 zemljotresa. Model, i to besplatan, vidio je prvih 6; najja
 | Jedna narudžba ima `"seats": "3"`, a jedna `-4`. Saznaš tek u produkciji. | `zapis 7, seats: "3" (stigao kao tekst, a ne kao broj)` |
 | Agent sa tvojim ključem mogao bi i da briše. | Samo GET, samo ispod adrese koju si dao. Ključevi nikad ne idu pred model. |
 
-## Šta ne radi
+## Bezbjednost
 
-- **Ne upisuje.** Ne šalje narudžbe i ništa ne mijenja. To je namjerno.
+**Šta Verge radi**
+
+- **Samo čita.** Svaki zahtjev prema API-ju je GET i ostaje ispod adrese koju si povezao. Model ga ne može poslati nigdje drugo.
+- **Preusmjeravanja:** prati ih najviše tri puta i samo na istoj adresi (isti origin). Na drugu ne ide, nego kaže kuda je poslat, a ključ ne putuje.
+- **Ključevi** se nikad ne pokazuju modelu i nikad nijesu u receptu ni u linku. Nalaze se u `~/.verge/settings.json`, kao običan tekst.
+- **Link od nepoznatog** su podaci, a ne kod. Svaki dio se provjerava, `run` ispiše sa kog servera čita, a ključ dobija samo ako si baš tu adresu sam povezao.
+- **Lokalna stranica** sluša samo na `127.0.0.1`. Odbija zahtjeve sa drugim imenom servera, na čemu počiva DNS rebinding, i one bez njenog tokena.
+- Odgovor veći od 5 MB ili sporiji od 20 sekundi se prekida.
+
+**Šta još ne radi**
+
+- **Nema SSRF zaštite za odlazne zahtjeve.** Verge čita adresu koju dobije, pa i `localhost` i tvoju mrežu, jer su tvoji API-ji često baš tamo. `share` odbija da napravi link za takvu adresu, ali **`run` ne odbija link koji je napravio neko drugi**. Kaže odakle čita i ne čeka tvoj pristanak.
+- **Odlazne zahtjeve ne štiti od DNS rebindinga:** ime koje izgleda javno može voditi u tvoju mrežu.
+- **OpenAPI opis određuje kuda idu zahtjevi,** pa i na drugi server, a sa njima ide i ključ. Ključ koristi samo uz opis kojem vjeruješ.
+
+Zato linkove od nepoznatih ne pokreći na serveru, ni na računaru koji doseže ono što drugi ne bi smjeli. Na takvom računaru neka firewall ograniči kuda Verge može.
+
+Našao si propust? Javi ga [privatno na GitHubu](https://github.com/VochAlen/verge/security/advisories/new), ili otvori issue bez detalja.
+
+## Šta još ne radi
+
 - **Ne dokazuje da je odgovor tačan.** Dokazuje da brojevi postoje u podacima. Model i dalje može izabrati pogrešan ili tražiti da se izbroji pogrešna stvar, zato su podaci uvijek vidljivi.
-- **Samo JSON.** Za XML i GraphQL postoje bolji alati.
 - **Nije najbolji izbor za veliki API sa dobrim OpenAPI opisom** u koji želiš i da upisuješ. Za to postoje posebni MCP serveri.
 - Izabrani model vidi pitanje, podatke i tekstove koje zalijepiš. Sa Ollamom na tvom računaru ostaju na njemu. Povezuj samo API-je kojima vjeruješ: tekst iz jednog mogao bi navesti model da nešto pošalje drugom.
-- Ključevi su u `~/.verge/settings.json`, kao običan tekst koji može čitati samo tvoj korisnik.
 
 ## Više
 
