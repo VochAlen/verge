@@ -1,9 +1,11 @@
 /** Runs a recipe. No AI, no files and no keys in here, so that a browser can do it too. */
 import { type Change, type Seen, compare, remember } from "../data/changed.js";
-import { isMissing } from "../data/tidy.js";
+import { isMissing, readNumber } from "../data/tidy.js";
 import type { Lang } from "../messages.js";
 import { type Api, resolvePath } from "./api.js";
-import { OPS, type Op, type Rec, compute, find, only } from "./compute.js";
+import { OPS, type Op, type Rec, compute, find, only, testsIn } from "./compute.js";
+import { type Notice, tell } from "./notice.js";
+import { type Completeness, completeness } from "./whole.js";
 
 export const RECIPE_OPS = [...OPS, "value"] as const;
 export type RecipeOp = Op | "value";
@@ -21,18 +23,21 @@ export interface Part {
   /** Where the records were, which fields are used, and how they looked. */
   table: string;
   fields: string[];
+  /** How many records there were, and how many of them fitted, when it was saved. */
+  had?: { records: number; fitted: number };
   seen: Seen;
 }
 export interface Recipe { version: 1; question: string; saved: string; /** "Today" is the day in this time zone. */ zone: string; parts: Part[] }
 /** A recipe as TypeScript sees it in an imported JSON file, where 1 is only a number. */
 export interface RecipeFile { version: number; question: string; zone: string; parts: readonly { api: string; base: string; path: string; op: string }[] }
-export interface PartResult { label: string; op: RecipeOp; value: unknown; /** The records behind it: for list, and for max and min. */ records?: Rec[] }
-export interface RunResult { question: string; /** Of the first part; for a list, how many. */ value: unknown; parts: PartResult[]; /** Something about the API is new. The result still holds, but look at it. */ warnings: Change[] }
+export interface PartResult { label: string; op: RecipeOp; value: unknown; /** The records behind it: for list, and for max and min. */ records?: Rec[]; /** Whether the API sent all its records. Not there when the answer was a single record. */ completeness?: Completeness }
+export interface RunResult { question: string; /** Of the first part; for a list, how many. */ value: unknown; parts: PartResult[]; /** Something about the API is new. The result still holds, but look at it. The same stands in `notices`. */ warnings: Change[]; /** Everything there is to know about the result besides the result. */ notices: Notice[] }
 /** Reads an address. The answer must have gone through `readable`. */
 export type Load = (address: string, part: { api: string; base: string }) => Promise<unknown>;
 
 /** The API no longer has what the recipe rests on. There is deliberately no result. */
-export class RecipeError extends Error { constructor(message: string, readonly changes: Change[] = []) { super(message); } }
+export class RecipeError extends Error { constructor(message: string, readonly changes: Change[] = [], /** The reason in a form for programs, where it is not a change. */ readonly notice?: Notice) { super(message); } }
+const none = (notice: Notice) => new RecipeError(tell(notice), [], notice);
 
 // --- Days that move ---------------------------------------------------------
 
@@ -64,43 +69,89 @@ export function expand(text: string, now: Date, zone: string): string {
 export async function play(from: Recipe | RecipeFile, load: Load, now = new Date()): Promise<RunResult> {
   const recipe = from as Recipe;
   if (recipe?.version !== 1 || !Array.isArray(recipe.parts) || recipe.parts.length === 0) throw new RecipeError("this is not a recipe that this version of Verge can read");
-  const warnings: Change[] = [];
-  const parts: PartResult[] = [];
+  const warnings: Change[] = [], notices: Notice[] = [], parts: PartResult[] = [];
   for (const part of recipe.parts) {
     const where = part.where && expand(part.where, now, recipe.zone);
     const address = resolvePath({ base: part.base } as Api, expand(part.path, now, recipe.zone));
     const data = await load(address, part);
     const changes = compare(part.seen, remember(data)).filter((c) => part.fields.some((f) => isAt(c.path, f)));
     const inWhere = (c: Change) => !!part.where && part.fields.some((f) => isAt(c.path, f) && mentions(part.where!, f));
-    // A number that now comes as text is still read as a number. Another way of writing dates would be compared wrongly.
-    const harmless = (c: Change) => c.kind === "type" && [c.before, c.now].every((t) => t!.split(" or ").every((x) => x === "number" || x === "text"));
+    // A number that is added up may also come as text, if every text is a number. In a condition nothing may change: "unpaid" is never equal to 0.
+    const harmless = (c: Change) => c.kind === "type" && !inWhere(c) && c.before === "number" && c.now === "text" && part.op !== "value" && readsAsNumbers(data, part, c);
     const bad = changes.filter((c) => c.kind === "gone" || (c.kind === "type" && !harmless(c)) || (c.kind === "form" && inWhere(c)));
     if (bad.length > 0) throw new RecipeError("the API has changed", bad.map(({ maybe: _, ...c }) => c));
     warnings.push(...changes.filter((c) => c.kind === "type" || c.kind === "empty" || (c.kind === "value" && inWhere(c))));
     const known = part.fields.filter((f) => Object.entries(part.seen.parts).some(([p, x]) => isAt(p, f) && x.present < x.of));
-    try { parts.push(work({ ...part, where }, data, { table: part.table, known }).result); }
+    let done: Worked;
+    try { done = work({ ...part, where }, data, { table: part.table, known }, address); }
     catch (e) { throw new RecipeError((e as Error).message); }
+    const label = recipe.parts.length > 1 ? { part: part.label } : {}, { result, fitting, records } = done, all = result.completeness;
+    if (part.op === "value" && fitting > 1) throw none({ code: "VERGE-SEVERAL-FIT", level: "error", ...label, fitted: fitting });
+    if (fitting === 0 && all?.status === "partial") throw none({ code: "VERGE-NONE-IN-PART", level: "error", ...label, records, ...(all.total ? { total: all.total } : {}) });
+    if (records === 0 && (part.had?.records ?? 0) > 0) notices.push({ code: "VERGE-DATA-EMPTY", level: "warning", ...label });
+    else if (fitting === 0) {
+      const gone = where ? goneValue(done, where, part) : undefined;
+      if (gone) notices.push({ code: "VERGE-VALUE-GONE", level: "warning", ...label, ...gone });
+      else if (all?.status === "unknown") notices.push({ code: "VERGE-NONE-UNCONFIRMED", level: "note", ...label, records });
+    }
+    parts.push(result);
+    notices.push(...noticesOf(done, part.field).map((n) => ({ ...n, ...label })));
   }
-  return { question: recipe.question, value: parts[0].value, parts, warnings };
+  // What was said with more detail above is not said again.
+  const said = (c: Change) => (c.kind === "empty" && c.now === "list") || (c.kind === "value" && notices.some((n) => n.code === "VERGE-VALUE-GONE" && isAt(c.path, n.field!)));
+  notices.push(...warnings.filter((change) => !said(change)).map((change): Notice => ({ code: "VERGE-API-CHANGED", level: "warning", change })));
+  return { question: recipe.question, value: parts[0].value, parts, warnings, notices };
+}
+
+/** What a result says about itself, without looking at an earlier time. */
+export function noticesOf({ result, fitting, converted }: Worked, field?: string): Notice[] {
+  const all = result.completeness, notices: Notice[] = [];
+  if (all?.status === "partial") notices.push({ code: "VERGE-DATA-PARTIAL", level: "warning", records: all.records, ...(all.total ? { total: all.total } : {}) });
+  else if (all?.suspected) notices.push({ code: "VERGE-DATA-SUSPECTED-PAGE", level: "warning", records: all.records });
+  if (result.op === "value" && fitting === 1 && result.value === null) notices.push({ code: "VERGE-FIELD-EMPTY", level: "warning", field });
+  if (converted) notices.push({ code: "VERGE-TYPE-CONVERTED", level: "info", converted });
+  return notices;
+}
+
+/** Something was always there that fitted "status = unpaid", and now no record at all has that value. Everything may be paid, or it is called "open" now. */
+function goneValue({ all, read }: Worked, where: string, part: Part): Pick<Notice, "field" | "value" | "values"> | undefined {
+  if (part.had?.fitted === 0) return undefined;
+  for (const { field, op, text, n } of testsIn(where)) {
+    if (!/^==?$/.test(op) || n !== undefined || text === "null" || /^\d{4}-\d\d/.test(text)) continue;
+    const now = new Set(all.map((r) => read(r, field)).filter((v): v is string => typeof v === "string"));
+    if ([...now].some((v) => v.toLowerCase() === text.toLowerCase())) continue;
+    const before = Object.entries(part.seen.parts).find(([p]) => isAt(p, field) || isAt(p, part.fields.find((f) => f.toLowerCase().endsWith(field.toLowerCase())) ?? field))?.[1].choices;
+    // All the values that are left were known before, so nothing was renamed: there is simply none.
+    if (before && [...now].every((v) => before.includes(v))) continue;
+    return { field, value: text, values: now.size <= 8 ? [...now].filter((v) => v.length <= 40).sort() : undefined };
+  }
+  return undefined;
+}
+
+function readsAsNumbers(data: unknown, part: Part, change: Change): boolean {
+  if (!part.field || !isAt(change.path, part.field)) return true;
+  try { const w = find(data, [part.field], null, { table: part.table }); return w.matching.every((r) => { const v = w.read(r, part.field!); return isMissing(v) || typeof v === "number" || (typeof v === "string" && readNumber(v, ".") !== undefined); }); } catch { return false; }
 }
 
 export const isAt = (path: string, field: string): boolean => path.replace(/\[\]$/, "").endsWith(`.${field}`);
 const mentions = (where: string, field: string): boolean => where.toLowerCase().includes(field.split(".").at(-1)!.toLowerCase());
 
-export function work({ label, op, field, where, show = [] }: Pick<Part, "label" | "op" | "field" | "where" | "show">, data: unknown, again: { table?: string; known?: string[] } = {}): { result: PartResult; table: string; fields: string[]; fitting: number; distinct: number } {
+export interface Worked { result: PartResult; table: string; fields: string[]; records: number; fitting: number; converted: number; /** All records of the list. */ all: Rec[]; read(r: Rec, field: string): unknown }
+export function work({ label, op, field, where, show = [] }: Pick<Part, "label" | "op" | "field" | "where" | "show">, data: unknown, again: { table?: string; known?: string[] } = {}, address?: string): Worked {
   const used = [...(field && op !== "count" && op !== "list" ? [field] : []), ...show];
   const w = find(data, used, where, again);
-  const about = { table: w.table, fields: w.fields, fitting: w.matching.length, distinct: 1 };
+  const state = completeness(data, w.table, w.records, address), sent = state ? { completeness: state } : {};
+  const about = { table: w.table, fields: w.fields, records: w.records, fitting: w.matching.length, converted: 0, all: w.all, read: w.read };
   if (op === "value") {
     if (!field) throw new Error("value needs a field");
     const values = w.matching.map((r) => w.read(r, field)).filter((v) => !isMissing(v));
     if (values.some((v) => typeof v === "object")) throw new Error(`${field} is not a single value`);
-    return { result: { label, op, value: values[0] ?? null }, ...about, distinct: new Set(values).size };
+    return { result: { label, op, value: values[0] ?? null, ...sent }, ...about };
   }
   // The same place for all of it, or the largest price could come from one list and its name from another.
   const c = compute(data, { op, field: op === "list" ? show.join(",") : op === "count" ? null : field, where }, { ...again, table: w.table });
   const found = op === "max" || op === "min" ? (c.found as Rec[]).map((r) => only(w, r, show)) : (c.found as Rec[] | undefined);
-  return { result: { label, op, value: c.result, ...(found && (op === "list" || show.length > 0) ? { records: found } : {}) }, ...about };
+  return { result: { label, op, value: c.result, ...(found && (op === "list" || show.length > 0) ? { records: found } : {}), ...sent }, ...about, converted: c.converted ?? 0 };
 }
 
 // --- Showing ----------------------------------------------------------------
@@ -134,6 +185,7 @@ export function parseRecipe(json: string): Recipe {
   if (r?.version !== 1 || !short(r.question, 1000) || !short(r.zone, 60) || !short(r.saved, 40) || !Array.isArray(r.parts) || r.parts.length < 1 || r.parts.length > 4) bad();
   for (const p of r.parts) {
     if (!p || !short(p.label, 200) || !short(p.api, 100) || !short(p.base, 500) || !short(p.path, 3000) || !RECIPE_OPS.includes(p.op) || !maybe(p.field, 200) || !maybe(p.where, 500) || !short(p.table, 300)) bad();
+    if (p.had !== undefined && !(p.had && [p.had.records, p.had.fitted].every((n) => Number.isInteger(n) && n >= 0))) bad();
     for (const list of [p.fields, p.show ?? []]) if (!Array.isArray(list) || list.length > 30 || !list.every((f) => short(f, 200))) bad();
     if (p.seen?.version !== 1 || !p.seen.parts || typeof p.seen.parts !== "object" || !Object.values(p.seen.parts).every((x) => x && typeof x === "object" && x.types && typeof x.types === "object" && (x.choices === undefined || Array.isArray(x.choices)))) bad();
     let base: URL | undefined;

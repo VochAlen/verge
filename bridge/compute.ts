@@ -4,7 +4,7 @@ import { isMissing, readNumber } from "../data/tidy.js";
 export const OPS = ["count", "list", "sum", "average", "max", "min"] as const;
 export type Op = (typeof OPS)[number];
 export interface Question { op: Op; /** E.g. "properties.mag". Not needed for count. For list, the fields to show: "id, item". */ field?: string | null; /** E.g. "status = paid and seats > 2" */ where?: string | null }
-export interface Computed { op: Op; field?: string; where?: string; records: number; /** Records that fit the condition, and have a number in the field where one is needed. */ counted: number; /** For list, how many fit. */ result: number | null; /** For max and min: the records that have it. For list: those that fit, up to 50. */ found?: unknown[] }
+export interface Computed { op: Op; field?: string; where?: string; records: number; /** Records that fit the condition, and have a number in the field where one is needed. */ counted: number; /** For list, how many fit. */ result: number | null; /** So many records had a number as text, and it was read as a number. */ converted?: number; /** For max and min: the records that have it. For list: those that fit, up to 50. */ found?: unknown[] }
 
 export type Rec = Record<string, unknown>;
 const isObject = (v: unknown): v is Rec => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -66,8 +66,11 @@ const read = (r: Rec, path: string[]): unknown => path.reduce<unknown>((v, k) =>
 
 const toNumber = (v: unknown): number | undefined => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? readNumber(v, ".") : undefined);
 
-interface Test { field: string; op: string; text: string; n?: number }
-function testsIn(where: string): Test[] {
+/** "15.20", which many APIs send for 15.2. */
+const isTextNumber = (v: unknown): boolean => typeof v === "string" && toNumber(v) !== undefined;
+
+export interface Test { field: string; op: string; text: string; n?: number }
+export function testsIn(where: string): Test[] {
   return where.split(/\s+and\s+|\s*&&\s*/i).map((part) => {
     const m = /^\s*(.+?)\s*(>=|<=|!=|==?|>|<|\bcontains\b)\s*(.*?)\s*$/i.exec(part);
     if (!m || /\s+or\s+|\|\|/i.test(part)) throw new Error(`cannot read the condition ${JSON.stringify(part)}. Write it like: status = paid and seats > 2`);
@@ -98,6 +101,9 @@ export interface Work {
   fields: string[];
   records: number;
   matching: Rec[];
+  all: Rec[];
+  /** Records whose number in the condition came as text. */
+  texts: Set<Rec>;
   read(r: Rec, field: string): unknown;
 }
 /** Finds the list that has the fields, and the records in it that fit. `table` and `known` come from an earlier time. */
@@ -126,7 +132,8 @@ export function find(data: unknown, fields: string[], where?: string | null, { t
     const found = resolve(t);
     if (!found) continue;
     const get = (r: Rec, f: string) => read(r, found.get(f)!);
-    return { table: t.path, fields: [...new Set([...found.values()].map((p) => p.join(".")))], records: t.records.length, matching: t.records.filter((r) => tests.every((x) => fits(get(r, x.field), x))), read: get };
+    const texts = new Set(t.records.filter((r) => tests.some((x) => x.n !== undefined && x.op !== "contains" && isTextNumber(get(r, x.field)))));
+    return { table: t.path, fields: [...new Set([...found.values()].map((p) => p.join(".")))], records: t.records.length, matching: t.records.filter((r) => tests.every((x) => fits(get(r, x.field), x))), texts, all: t.records, read: get };
   }
   const bad = all.find((f) => !order.some((t) => pathOf(t.records, f))) ?? all[0];
   throw new Error(`there is no field ${JSON.stringify(bad)}${order.some((t) => pathOf(t.records, bad)) ? " together with the others" : ""}. There are: ${[...new Set(order.flatMap((t) => names(t.records)))].slice(0, 60).join(", ")}`);
@@ -142,11 +149,12 @@ export function compute(data: unknown, { op, field, where }: Question, again: { 
   if (op === "count" || op === "list") {
     const show = op === "list" ? split(field) : [];
     const w = find(data, show, where, again);
-    return { ...asked, records: w.records, counted: w.matching.length, result: w.matching.length, ...(op === "list" ? { found: w.matching.slice(0, 50).map((r) => only(w, r, show)) } : {}) };
+    return { ...asked, records: w.records, counted: w.matching.length, result: w.matching.length, ...(w.texts.size ? { converted: w.texts.size } : {}), ...(op === "list" ? { found: w.matching.slice(0, 50).map((r) => only(w, r, show)) } : {}) };
   }
   if (!field) throw new Error(`${op} needs a field`);
   const w = find(data, [field], where, again);
-  const base = { ...asked, records: w.records };
+  const texts = new Set([...w.texts, ...w.matching.filter((r) => isTextNumber(w.read(r, field)))]);
+  const base = { ...asked, records: w.records, ...(texts.size ? { converted: texts.size } : {}) };
   const pairs = w.matching.map((r) => [toNumber(w.read(r, field)), r] as const).filter((p): p is readonly [number, Rec] => p[0] !== undefined);
   if (pairs.length === 0) {
     if (w.matching.some((r) => !isMissing(w.read(r, field)))) throw new Error(`${field} has no numbers`);

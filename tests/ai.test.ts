@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { compileVerge } from "../driver.js";
-import { Contract, Message, Model, ask, ollama } from "../ai.js";
+import { Contract, Message, Model, ask, ollama, openai } from "../ai.js";
 
 const source = `
 schema type Delay {
@@ -71,7 +71,7 @@ test("ollama sends the schema and reads the answer", async () => {
   const model = ollama({ model: "m", url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, think: false, options: { num_ctx: 2048 } });
   try {
     assert.equal((await ask(model, Delay, "?")).ok, true);
-    assert.deepEqual([body.path, body.model, body.stream, body.think, body.options], ["/api/chat", "m", false, false, { temperature: 0, num_ctx: 2048 }]);
+    assert.deepEqual([body.path, body.model, body.stream, body.think, body.options], ["/api/chat", "m", true, false, { temperature: 0, num_ctx: 2048 }]);
     assert.deepEqual(body.format.required, ["flight", "minutes"]);
     reply = [404, { error: "model 'm' not found" }];
     await assert.rejects(ask(model, Delay, "?"), /404.*not found/);
@@ -79,4 +79,34 @@ test("ollama sends the schema and reads the answer", async () => {
     await assert.rejects(ask(model, Delay, "?"), /message\.content/);
   } finally { server.close(); }
   await assert.rejects(ask(ollama({ model: "m", url: "http://127.0.0.1:1" }), Delay, "?"), /Cannot reach Ollama/);
+});
+
+test("an answer that is written piece by piece, and one that ends in blanks without end", async () => {
+  let kind = "", sent = 0, asked: any;
+  const server = createServer((req, res) => {
+    let text = ""; const ndjson = req.url === "/api/chat";
+    req.on("data", (d) => { text += d; }).on("end", async () => {
+      asked = JSON.parse(text); sent = 0;
+      res.writeHead(200, { "content-type": ndjson ? "application/x-ndjson" : "text/event-stream" });
+      const put = (content: string) => { sent++; return res.write(ndjson ? `${JSON.stringify({ message: { content } })}\n` : `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`); };
+      if (!ndjson) res.write(": waiting\n\n");
+      for (const c of ['{"a":"', "č", '"', kind === "blanks" ? "" : "}"]) put(c);
+      if (kind === "error") return res.end(`data: ${JSON.stringify({ error: { message: "too many requests", code: 429 } })}\n\n`);
+      while (kind === "blanks" && !res.destroyed && sent < 5000) { put(" \t".repeat(20)); await new Promise((r) => setTimeout(r, 1)); }
+      res.end(ndjson ? `${JSON.stringify({ done: true, message: { content: "" }, prompt_eval_count: 7, eval_count: 3 })}\n` : `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 7, completion_tokens: 3 } })}\n\ndata: [DONE]\n\n`);
+    });
+  }).listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`, used: unknown[] = [], onUsage = (u: unknown) => { used.push(u); };
+  try {
+    for (const model of [ollama({ model: "m", url, onUsage }), openai({ model: "m", url, onUsage })]) {
+      const request = { messages: [{ role: "user" as const, content: "?" }], schema: {} };
+      kind = ""; assert.equal(await model(request), '{"a":"č"}');
+      kind = "blanks"; assert.equal(await model(request), '{"a":"č"');
+      assert.ok(sent < 1000, `reading went on for ${sent} pieces`);
+    }
+    assert.deepEqual([used, asked.stream_options], [[{ read: 7, written: 3 }, { read: 7, written: 3 }], { include_usage: true }]);
+    kind = "error"; await assert.rejects(openai({ model: "m", url })({ messages: [], schema: {} }), /too many requests/);
+    assert.equal(asked.stream_options, undefined);
+  } finally { server.closeAllConnections(); server.close(); }
 });

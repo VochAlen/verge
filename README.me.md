@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | **Da** | Na GET zahtjev odgovara JSON-om, bez ključa ili sa stalnim ključem: Bearer, u zaglavlju ili u adresi. |
-| **Samo djelimično** | Šalje stranicu po stranicu. Tada odgovor, pa i broj ili najveće, važi **samo za ono što je adresa vratila**, a Verge ne ide na sljedeću stranicu. Zatraži veću stranicu, ako API to dozvoljava. |
+| **Samo djelimično** | Šalje stranicu po stranicu. Tada odgovor, pa i broj ili najveće, važi **samo za ono što je adresa vratila**, a Verge ne ide na sljedeću stranicu. Kaže to kad API pokaže, ali ne pokaže svaki. Zatraži veću stranicu, ako API to dozvoljava. |
 | **Ne** | Prijava preko OAuth-a, tokeni koji se sami obnavljaju, GraphQL, XML, POST, ili bilo šta što upisuje. |
 
 To je namjerno: samo GET, samo JSON, samo ono što adresa vrati. Zato se ništa ne može greškom promijeniti ili obrisati, i uvijek vidiš na čemu odgovor počiva.
@@ -151,6 +151,7 @@ To su podaci, a ne kod. Piše šta da se pročita i šta da se izbroji:
    "where": "status = 'unpaid'",
    "table": "",
    "fields": ["status"],
+   "had": { "records": 30, "fitted": 20 },
    "seen": {
     "version": 1,
     "when": "2026-12-29T10:00:00.000Z",
@@ -163,7 +164,7 @@ To su podaci, a ne kod. Piše šta da se pročita i šta da se izbroji:
 }
 ```
 
-`{month_start}` pri svakom pokretanju postaje prvi dan tekućeg mjeseca. `seen` govori kako su podaci izgledali kad je recept sačuvan; ostala polja su ovdje izostavljena. U njemu nema zapisa ni odgovora, ali ima onih nekoliko vrijednosti koje se u polju ponavljaju, kao što su `paid` i `unpaid`. Pogledaj ih prije nego što fajl objaviš.
+`{month_start}` pri svakom pokretanju postaje prvi dan tekućeg mjeseca. `had` govori koliko je zapisa bilo i koliko ih je odgovaralo, a `seen` kako su podaci izgledali kad je recept sačuvan; ostala polja su ovdje izostavljena. U njemu nema zapisa ni odgovora, ali ima onih nekoliko vrijednosti koje se u polju ponavljaju, kao što su `paid` i `unpaid`. Pogledaj ih prije nego što fajl objaviš.
 
 </details>
 
@@ -172,21 +173,25 @@ To su podaci, a ne kod. Piše šta da se pročita i šta da se izbroji:
 | Šta se promijenilo | Šta uradi `run` | Izlazni kod |
 |---|---|---|
 | Polja koje recept koristi više nema, ili je preimenovano | Nema broja, samo razlog | 1 |
-| Datumi u uslovu pišu se drugačije | Nema broja, samo razlog | 1 |
-| Broj sada stiže kao tekst, ili tekst kao broj | Broj **i upozorenje** | 0 |
-| Nova vrijednost u uslovu, npr. `open` umjesto `unpaid` | Broj **i upozorenje**, ako je pri čuvanju bilo bar 20 zapisa. Sa manje zapisa **nema upozorenja** | 0 |
+| Nešto u uslovu je druge vrste, ili se datumi pišu drugačije | Nema broja, samo razlog | 1 |
+| Trebalo je pročitati jednu vrijednost, a sada odgovara više zapisa | Nema broja, samo razlog | 1 |
+| Ništa ne odgovara, a API kaže da ima više nego što je poslao | Nema broja, samo razlog | 1 |
+| Vrijednosti iz uslova više nema, npr. `open` umjesto `unpaid` | `0` **i upozorenje** koje navodi vrijednosti koje sada postoje | 0 |
+| U listi je ranije bilo zapisa, a sada je prazna | `0` **i upozorenje** | 0 |
+| API ima više zapisa nego što je poslao, ili je stigao tačno okrugao broj, npr. 100 | Broj **i upozorenje** da možda važi samo za jednu stranicu | 0 |
+| Ništa ne odgovara, a API ne kaže da li su to svi zapisi | `0` ili `nema`, uz napomenu o tome | 0 |
+| Brojevi stižu kao tekst | Broj. Koliko ih je pretvoreno, piše u `notices` | 0 |
 | Novo polje koje recept ne koristi | Broj, kao i prije | 0 |
 | API ne odgovara ili odbija | Nema broja, samo razlog | 2 |
 
-Preimenovano polje izgleda ovako:
+Izgleda ovako:
 
 ```
-Nema rezultata: API se promijenio i recept bi mogao da pogriješi.
-! status  nema ga više
-Pitaj ponovo da ga obnoviš: npx verge-lang save "Koliko narudžbi nije plaćeno?" as neplacene
+0
+! Nijedan zapis u polju status više nema "unpaid". Sada postoji: "open", "paid".
 ```
 
-Zato pogledaj svaku `0` tamo gdje je nikad nije bilo. Upozorenja idu na stderr, a broj na stdout. U tvojoj aplikaciji `run` baca `RecipeError` tamo gdje nema broja, a upozorenja su u `warnings`.
+Broj ide na stdout, a sve ostalo na stderr, pa program koji čita broj dobije samo broj. U tvojoj aplikaciji `run` baca `RecipeError` tamo gdje nema broja. Inače je u `notices` lista sa stalnim kodom, npr. `VERGE-DATA-PARTIAL`, a `parts[0].completeness.status` je `complete`, `partial` ili `unknown`. `unknown` je čest, jer većina API-ja to ne kaže.
 
 ### 4. Pošalji odgovor kao link
 
@@ -199,7 +204,7 @@ Ko god otvori link, vidi odgovor **tog trenutka**, a ne kopiju tvog: bez AI-ja, 
 Cijeli recept stoji u linku, pa iza njega nema servera. To su podaci, a ne kod: može samo da pročita jednu adresu i da računa. Isti broj stavi na bilo koju stranicu, uvijek svjež:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.23.0/docs/verge.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.24.0/docs/verge.js"></script>
 <verge-answer link="https://vochalen.github.io/verge/#r=…" every="60"></verge-answer>
 ```
 
@@ -274,12 +279,14 @@ Adresa je vratila 92 zemljotresa. Model, i to besplatan, vidio je prvih 6; najja
 - **Link od nepoznatog** su podaci, a ne kod. Svaki dio se provjerava, `run` ispiše sa kog servera čita, a ključ dobija samo ako si baš tu adresu sam povezao.
 - **Lokalna stranica** sluša samo na `127.0.0.1`. Odbija zahtjeve sa drugim imenom servera, na čemu počiva DNS rebinding, i one bez njenog tokena.
 - Odgovor veći od 5 MB ili sporiji od 20 sekundi se prekida.
+- **Svako pitanje ima kraj.** Najviše 8 poziva AI-ju i 120 sekundi (600 ako model radi na tvom računaru), a i ranije ako tri pokušaja ne donesu ništa novo. Verge to tada kaže, i ne troši dalje.
+
+- **OpenAPI opis** može slati zahtjeve na drugi server. Ako koristiš ključ, Verge te tada prvo pita, i ništa ne šalje dok ne pristaneš.
 
 **Šta još ne radi**
 
 - **Nema SSRF zaštite za odlazne zahtjeve.** Verge čita adresu koju dobije, pa i `localhost` i tvoju mrežu, jer su tvoji API-ji često baš tamo. `share` odbija da napravi link za takvu adresu, ali **`run` ne odbija link koji je napravio neko drugi**. Kaže odakle čita i ne čeka tvoj pristanak.
 - **Odlazne zahtjeve ne štiti od DNS rebindinga:** ime koje izgleda javno može voditi u tvoju mrežu.
-- **OpenAPI opis određuje kuda idu zahtjevi,** pa i na drugi server, a sa njima ide i ključ. Ključ koristi samo uz opis kojem vjeruješ.
 
 Zato linkove od nepoznatih ne pokreći na serveru, ni na računaru koji doseže ono što drugi ne bi smjeli. Na takvom računaru neka firewall ograniči kuda Verge može.
 

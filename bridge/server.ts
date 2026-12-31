@@ -3,8 +3,9 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
-import { connect } from "./api.js";
-import { modelOf } from "./model.js";
+import { OtherServer, connect } from "./api.js";
+import { modelOf, secondsFor } from "./model.js";
+import { tell } from "./notice.js";
 import { CATALOG } from "./catalog.js";
 import { type Text, answer } from "./run.js";
 import { FOLDER, readSettings, writeSettings } from "./settings.js";
@@ -32,10 +33,10 @@ export function startServer({ port = 4321, folder = FOLDER, ollamaUrl = OLLAMA, 
   };
   const actions: Record<string, (body: any, res: ServerResponse) => Promise<unknown>> = {
     state,
-    async add({ name, url, key, ready }) {
+    async add({ name, url, key, ready, trust }) {
       const known = CATALOG.find((c) => c.id === ready);
       if (known) { url = known.url; key = undefined; }
-      const api = await connect({ name: String(name || new URL(url).hostname.replace(/^(api|www)\./, "")).slice(0, 60), url: String(url).trim(), key, about: known?.about });
+      const api = await connect({ name: String(name || new URL(url).hostname.replace(/^(api|www)\./, "")).slice(0, 60), url: String(url).trim(), key, about: known?.about, ...(typeof trust === "string" ? { trust } : {}) });
       settings.apis = [...settings.apis.filter((a) => a.name !== api.name), api];
       save();
       return state();
@@ -54,7 +55,8 @@ export function startServer({ port = 4321, folder = FOLDER, ollamaUrl = OLLAMA, 
       res.writeHead(200, { "content-type": "application/x-ndjson" });
       const write = (x: unknown) => res.write(JSON.stringify(x) + "\n");
       try {
-        write({ reply: await answer(modelOf(settings.ai), settings.apis, String(question).slice(0, 4000), { texts: (Array.isArray(texts) ? texts as Text[] : []).slice(0, 10).map((x) => ({ name: String(x.name).slice(0, 80), text: String(x.text).slice(0, 100_000) })), history, now, lang: lang === "me" ? "me" : "en", signal: stop.signal, onStep: (step) => write({ step }) }) });
+        const reply = await answer(modelOf(settings.ai), settings.apis, String(question).slice(0, 4000), { texts: (Array.isArray(texts) ? texts as Text[] : []).slice(0, 10).map((x) => ({ name: String(x.name).slice(0, 80), text: String(x.text).slice(0, 100_000) })), history, now, seconds: secondsFor(settings.ai), lang: lang === "me" ? "me" : "en", signal: stop.signal, onStep: (step) => write({ step }) });
+        write({ reply: { ...reply, ...(reply.notice ? { stopped: tell(reply.notice, lang === "me" ? "me" : "en") } : {}) } });
       } catch (e) { if (!stop.signal.aborted) write({ error: (e as Error).message }); }
       res.end();
       return undefined;
@@ -78,7 +80,7 @@ export function startServer({ port = 4321, folder = FOLDER, ollamaUrl = OLLAMA, 
       const result = await action(text ? JSON.parse(text) : {}, res);
       if (!res.headersSent) { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(result)); }
     } catch (e) {
-      if (!res.headersSent) { res.writeHead(400, { "content-type": "application/json" }); res.end(JSON.stringify({ error: e instanceof TypeError && /Invalid URL/.test(e.message) ? "not a web address" : (e as Error).message })); }
+      if (!res.headersSent) { res.writeHead(400, { "content-type": "application/json" }); res.end(JSON.stringify({ error: e instanceof TypeError && /Invalid URL/.test(e.message) ? "not a web address" : (e as Error).message, ...(e instanceof OtherServer ? { server: e.server } : {}) })); }
     }
   });
   const at = () => { const a = server.address(); return a && typeof a === "object" ? a.port : port; };

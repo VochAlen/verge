@@ -20,7 +20,13 @@ const LIMIT = 5_000_000;
 type Json = Record<string, any>;
 
 /** Reads an address once and finds out what the API offers. Throws an Error with a plain reason. */
-export async function connect({ name, url, key: given, about }: NewApi, signal?: AbortSignal): Promise<Api> {
+/** The description of an API sends requests, and with them the key, to a server that the person has not named. */
+export class OtherServer extends Error {
+  constructor(readonly server: string, from: string) { super(`The description at ${from} sends requests to another server, ${server}. Your key would go there too. If that is right, connect with trust: "${server}"`); }
+}
+
+/** `trust` names a server that the key may go to, when the description at `url` leads there. */
+export async function connect({ name, url, key: given, about, trust }: NewApi & { trust?: string }, signal?: AbortSignal): Promise<Api> {
   const address = new URL(url);
   if (!/^https?:$/.test(address.protocol)) throw new Error("not a web address");
   let key: Api["key"];
@@ -30,7 +36,12 @@ export async function connect({ name, url, key: given, about }: NewApi, signal?:
   if (data && typeof data === "object" && ((data as Json).openapi || (data as Json).swagger) && (data as Json).paths) {
     const doc = data as Json;
     const server = doc.servers?.[0]?.url ?? (doc.host ? `${doc.schemes?.[0] ?? address.protocol.slice(0, -1)}://${doc.host}${doc.basePath ?? ""}` : doc.basePath ?? "/");
-    api.base = new URL(server, url).href.replace(/\/$/, "");
+    const target = new URL(server, url);
+    if (!/^https?:$/.test(target.protocol) || target.username || target.password) throw new Error("the server in the description is not a web address that can be used");
+    // The same host over https is a step up, not another place.
+    const same = target.origin === address.origin || (target.hostname === address.hostname && target.protocol === "https:" && address.protocol === "http:");
+    if (api.key && !same && target.origin !== trust) throw new OtherServer(target.origin, address.origin);
+    api.base = target.href.replace(/\/$/, "");
     api.offers = operations(doc);
     api.about ??= [doc.info?.title, doc.info?.description].filter(Boolean).join(". ").replace(/\s+/g, " ").slice(0, 200) || undefined;
     if (api.offers.length === 0) throw new Error("the description lists nothing that can be read");

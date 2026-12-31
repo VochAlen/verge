@@ -1,6 +1,6 @@
 {
   "name": "verge-lang",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "description": "Ask JSON APIs in plain words, with any AI, even a small local one. Read-only: only GET, only JSON, only what the address returns. MCP server, library and local page.",
   "keywords": [
     "mcp",
@@ -56,6 +56,7 @@
     "!dist/tests",
     "!dist/targets-*",
     "standard",
+    "CHANGELOG.md",
     "README.me.md",
     "docs",
     "assets/example.png",

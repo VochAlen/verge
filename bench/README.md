@@ -84,4 +84,28 @@ Where the program is not sure, such as when a right figure stands next to anothe
 - When the control sees only a part of a long answer, both the model and the lack of room show. The report counts such questions separately.
 - Electricity is not measured. Calls, letters and seconds are.
 
-There are no results here yet. When there are, good or bad, they will stand here with the model, the computer and the date.
+## The second set
+
+`--set 2` asks ten questions that somebody else wrote: a programmer who took no part in making Verge, though he knew what it is for. Of his 65 questions ten were drawn by lot, one or two from each group, and none was exchanged afterwards. The group with many pages is not in it, because those questions alone need more requests than a free model allows in a day. Orders and flights are [made by a fixed rule](fixtures2.mjs), so everybody gets the same. Verge has no way to group records or to subtract one time from another, so two of the ten are beyond it today, and that counts against it.
+
+```bash
+node bench/answers.mjs --set 2 --no-ai
+node bench/answers.mjs --set 2
+```
+
+If a daily limit is reached, the same command goes on the next day.
+
+## Results so far
+
+| Round | Model | Questions | Without Verge | With Verge |
+|---|---|---|---|---|
+| 30 December 2026, 1.23.0 | none, recipes by a person, in Montenegrin | 19 | | 19 right |
+| 31 December 2026, 1.23.0 | none, recipes by a person, in English | 19 | | 19 right |
+| 30 December 2026, 1.23.0 | Nemotron 3.5 Super VL, free, on OpenRouter | 9 of 10, then the daily limit | 7 right, 2 rightly "cannot know" | 8 right, 1 rightly "cannot know" |
+| 31 December 2026, 1.23.0 | LFM3 1.7B, free, on OpenRouter | 1 of 10, then stopped | 1 right | no answer |
+
+What that says:
+
+- **Verge did not make the large model more accurate.** It mended none and spoiled none. In one question the list was too long for the control, which said so honestly, and Verge counted it.
+- **It cost more:** on the same nine questions 39 calls instead of 9, 200,000 letters instead of 74,000, and 277 seconds instead of 128. Version 1.24.0 needs fewer. A recipe needs none at all.
+- **The small model showed a fault in Verge.** It named the right API and the right address, and then sent blanks in place of the closing bracket. Verge 1.23.0 did not understand that and sent the blanks back to it, 13 times, 1.7 million letters. 1.24.0 reads such an answer. One question says nothing about what Verge does for small models; that round will be repeated.

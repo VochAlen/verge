@@ -6,11 +6,13 @@ import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Message, Model } from "../ai.js";
+import { openai } from "../ai.js";
 import { type Api, connect, get, offersFor, resolvePath, shorten } from "../bridge/api.js";
-import { answer, byWords, instructions, unknownNumbers, withoutNow } from "../bridge/run.js";
+import { answer, byWords, instructions, unclosed, unknownNumbers, withoutNow } from "../bridge/run.js";
 import { startServer } from "../bridge/server.js";
 import { createMcp, serveMcp } from "../bridge/mcp.js";
 import { warnings } from "../bridge/warn.js";
+import { tell } from "../bridge/notice.js";
 import { compute, readable } from "../bridge/compute.js";
 import { CATALOG } from "../bridge/catalog.js";
 import { PassThrough } from "node:stream";
@@ -101,9 +103,9 @@ test("numbers: rounding, dates, counts and grouping are fine", () => {
 });
 test("stops after the allowed calls, and when nothing usable comes", async () => {
   const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat` });
-  const many = scripted(...Array(3).fill(call("/v1/weather?city=Bar")), say("Ne znam."));
+  const many = scripted(call("/v1/weather?city=Bar"), call("/v1/weather?city=Budva"), call("/v1/weather?city=Kotor"), say("Ne znam."));
   assert.equal((await answer(many.model, [w], "?", { calls: 2 })).steps.length, 2);
-  assert.deepEqual(await answer(async () => "hm", [w], "?"), { text: "", steps: [], unconfirmed: [], from: "nowhere" });
+  assert.deepEqual(await answer(async () => "hm", [w], "?"), { text: "", steps: [], unconfirmed: [], from: "nowhere", notice: { code: "VERGE-STOPPED", level: "error", why: "stuck", calls: 3, seconds: 120 } });
   assert.equal((await answer(scripted(call("/", "nope"), say("Nema.")).model, [w, { ...w, name: "b" }], "?")).steps.length, 0);
 });
 test("long data and long lists of operations are cut", () => {
@@ -307,4 +309,66 @@ test("an API is found by words, without a model", () => {
   for (const c of CATALOG) if (c.id !== "tech-news") for (const q of c.id === "places" ? [c.idea.me] : [c.idea.en, c.idea.me]) assert.ok(byWords([...apis, mine], q).some((a) => a.url === c.url), `${c.id}: ${q}`);
   assert.deepEqual(byWords([...apis, mine], "Koliko narudžbi nije plaćeno?").map((a) => a.name), ["Narudžbe"]);
   assert.deepEqual(byWords([...apis, mine], "Ko je pobijedio na izborima?"), []);
+});
+
+test("a small model that sends blanks instead of the end, and one that sends nothing usable", async () => {
+  // Word for word what LFM3 1.7B sent on 31 December 2026.
+  const real = `{\n  "do": "call",\n  "api": "earthquakes",\n  "path": "/earthquakes/feed/v1.0/summary/4.5_week.geojson"\n  \n${"  \t \t".repeat(3000)}`;
+  assert.deepEqual(unclosed(real), { do: "call", api: "earthquakes", path: "/earthquakes/feed/v1.0/summary/4.5_week.geojson" });
+  for (const bad of ['{"do":"call","api":"earthq', '{"do":"call","api"', '{"parts":[1,2', '{"a":{"b":1', '{"n":12', "", "text"]) assert.equal(unclosed(bad), undefined, bad);
+  let calls = 0, letters = 0;
+  const got = await answer(async ({ messages }) => { calls++; letters += messages.reduce((n, m) => n + m.content.length, 0); return "x".repeat(20_000); }, [{ name: "a", url: "http://127.0.0.1:1/", base: "http://127.0.0.1:1", offers: [] }], "?", {});
+  assert.deepEqual([got.from, calls], ["nowhere", 3]);
+  assert.ok(letters < 20_000, `${letters} letters were sent`);
+});
+
+test("fewer calls and less text: the words of the question decide, and a long list is read only once", async () => {
+  const { CATALOG } = await import("../bridge/catalog.js");
+  for (const lang of ["me", "en"] as const) {
+    const all = CATALOG.map((c) => ({ name: c.name[lang], url: c.url, base: new URL(c.url).origin, offers: [] }));
+    const names = (q: string) => byWords(all, q).map((a) => CATALOG.find((c) => c.url === a.url)!.id);
+    for (const [q, id] of lang === "me" ? [["Koliko je zemljotresa jačine 4,5 i više bilo?", "earthquakes"], ["Kolika je temperatura mora kod Tivta?", "sea"], ["Na kojoj nadmorskoj visini je Žabljak?", "places"]] as const
+      : [["How many earthquakes of magnitude 4.5 or more were there?", "earthquakes"], ["How warm is the sea near Tivat?", "sea"], ["What is the altitude of Žabljak above sea level?", "places"]] as const) assert.ok(names(q).includes(id), q);
+    assert.equal(names("How many earthquakes of magnitude 4.5 or more were there?").includes("sea"), false);
+  }
+  const quakes = Array.from({ length: 200 }, (_, i) => ({ mag: 4 + (i % 20) / 10, place: `${i} km from a town with quite a long name`, more: "x".repeat(60) }));
+  const s = createServer((_, r) => r.end(JSON.stringify(quakes))).listen(0, "127.0.0.1");
+  await new Promise((r) => s.once("listening", r));
+  const at = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+  const apis = ["Earthquakes", "Alpha", "Bravo", "Charlie", "Delta", "Foxtrot", "Golfing"].map((name) => ({ name, url: `${at}/${name}`, base: at, offers: ["GET /x"] }));
+  try {
+    const sizes: number[] = [];
+    const answers = ['{"do":"call","api":"Earthquakes","path":"/x"}', '{"do":"compute","op":"count","field":null,"where":"mag > 5"}', '{"do":"answer","text":"There were 90."}'];
+    const got = await answer(async ({ messages }) => { sizes.push(messages.reduce((n, m) => n + m.content.length, 0)); return answers[sizes.length - 1]; }, apis, "How many earthquakes were stronger than 5?", {});
+    assert.deepEqual([got.text, got.unconfirmed, sizes.length], ["There were 90.", [], 3]);
+    assert.ok(sizes[2] < sizes[1] - 4000, `${sizes}`);
+    assert.deepEqual([got.steps[0].completeness?.suspected, got.steps[0].remark], [true, "Exactly 200 records came. That may be only the first page."]);
+  } finally { s.close(); }
+});
+
+test("it knows when to stop: no way on, too many calls, too long, and a server that only says that it is there", async () => {
+  const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat` });
+  const why = async (m: Model, options = {}) => { const start = Date.now(), r = await answer(m, [w], "Kakvo je vrijeme?", { now, ...options }); return [r.from, r.notice?.why, r.notice?.calls, Date.now() - start < 3000]; };
+  // Invented addresses, one after the other.
+  let n = 0;
+  assert.deepEqual(await why(async () => call(`/nema/${n++}`)), ["nowhere", "stuck", 3, true]);
+  // The same request again brings nothing new, and is not sent to the API again.
+  const before = seen.length;
+  assert.deepEqual(await why(async () => call("/v1/weather?city=Bar")), ["nowhere", "stuck", 4, true]);
+  assert.equal(seen.length, before + 1);
+  // Always something new, and never an answer.
+  n = 0;
+  assert.deepEqual(await why(async () => call(`/v1/weather?city=Bar${n++}`), { calls: 50 }), ["nowhere", "calls", 8, true]);
+  // One that does not even listen to the signal.
+  assert.deepEqual(await why(() => new Promise(() => {}), { seconds: 0.2 }), ["nowhere", "time", 1, true]);
+  const waiting = createServer((_, r) => { r.writeHead(200, { "content-type": "text/event-stream" }); const t = setInterval(() => r.write(": OPENROUTER PROCESSING\n\n"), 20); r.on("close", () => clearInterval(t)); }).listen(0, "127.0.0.1");
+  await new Promise((r) => waiting.once("listening", r));
+  try { assert.deepEqual(await why(openai({ model: "m", url: `http://127.0.0.1:${(waiting.address() as AddressInfo).port}` }), { seconds: 0.3 }), ["nowhere", "time", 1, true]); } finally { waiting.closeAllConnections(); waiting.close(); }
+  // Stopped by the person is something else, and so is an error of the server.
+  await assert.rejects(why(() => new Promise(() => {}), { signal: AbortSignal.timeout(50) }), /abort|timeout/i);
+  await assert.rejects(why(async () => { throw new Error("429"); }), /429/);
+  // The last word of a model that was sent back twice is passed on, with the doubt, and not thrown away.
+  const stubborn = await answer(scripted(call("/v1/weather?city=Bar"), ...Array(5).fill(say("Biće 77 stepeni."))).model, [w], "Kakvo je vrijeme?", { now });
+  assert.deepEqual([stubborn.text, stubborn.unconfirmed], ["Biće 77 stepeni.", ["77"]]);
+  assert.equal(tell({ code: "VERGE-STOPPED", level: "error", why: "time", seconds: 120 }, "me"), "Verge je stao, jer ni poslije 120 s nema odgovora. Pitaj drugim riječima, ili uzmi jači model.");
 });

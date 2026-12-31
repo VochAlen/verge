@@ -4,9 +4,10 @@ import { dirname, resolve } from "node:path";
 import { PAGE, fromLink, notForOthers, opensInBrowser, toLink } from "./bridge/link.js";
 import { hostsOf, packedIn } from "./bridge/play.js";
 import { hideKey } from "./bridge/api.js";
-import { modelOf } from "./bridge/model.js";
+import { modelOf, secondsFor } from "./bridge/model.js";
 import { type Keys, NO_API, NO_RECIPE, type Recipe, RecipeError, run, save, show } from "./bridge/recipe.js";
 import { type Settings, readSettings } from "./bridge/settings.js";
+import { type Notice, tell } from "./bridge/notice.js";
 import { describe } from "./data/changed.js";
 import type { Lang, Translate } from "./messages.js";
 
@@ -48,13 +49,14 @@ export async function runSave({ question, name, file = RECIPES, lang, t }: SaveO
     readRecipes(resolve(file));
     // Better now than after the AI has worked for a minute.
     if (!canWrite(resolve(file))) { console.error(t("Verge may not write here: {0}. Go to a folder of yours first, e.g. cd %USERPROFILE% or cd ~", dirname(resolve(file)))); return 2; }
-    const { reply, recipe, result, problem, sure } = await save(modelOf(settings.ai), settings.apis, question, { lang });
+    const { reply, recipe, result, problem, sure } = await save(modelOf(settings.ai), settings.apis, question, { lang, seconds: secondsFor(settings.ai) });
     if (reply.text) console.log(`${t("Answer")}: ${reply.text}`);
-    if (!recipe || !result) { console.error(t("There is no recipe for this: {0}", problem === NO_API ? t(NO_API) : problem === NO_RECIPE ? t(NO_RECIPE) : problem ?? ""));
+    if (!recipe || !result) { console.error(t("There is no recipe for this: {0}", reply.notice ? tell(reply.notice, lang) : problem === NO_API ? t(NO_API) : problem === NO_RECIPE ? t(NO_RECIPE) : problem ?? ""));
       console.error(t("Connected: {0}. If the right one is there, ask in other words or use a stronger model.", settings.apis.map((a) => a.name).join(", ")));
       console.error(`Verge ${(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version}, ${settings.ai.model}`);
       return 1; }
     console.log(`${t("Recipe")}: ${show(result, lang)}`);
+    remarks(result.notices, lang);
     if (!sure) console.log(t("Compare the two: Verge could not tell whether they say the same."));
     writeRecipe(name, recipe, resolve(file));
     console.log(t("Saved in {0}. From now on without AI: npx verge-lang run {1}", file, name));
@@ -83,15 +85,19 @@ export async function runRun({ name, file = RECIPES, lang, t }: { name?: string;
   } catch (e) { console.error((e as Error).message); return 2; }
 }
 
+/** Never on stdout: there a program expects the figure and nothing else. */
+const remarks = (notices: Notice[], lang: Lang): void => { for (const n of notices) if (n.level !== "info") console.error(`${n.level === "warning" ? "! " : "  "}${tell(n, lang)}`); };
+
 async function runOne(recipe: Recipe, keys: Keys, lang: Lang, t: Translate, name?: string): Promise<number> {
   try {
     const result = await run(recipe, { keys });
     console.log(show(result, lang));
-    if (result.warnings.length > 0) console.error(`${t("Something about the API is new, so look at the result:")}\n${describe(result.warnings, lang).join("\n")}`);
+    remarks(result.notices, lang);
     return 0;
   } catch (e) {
     const message = recipe.parts.reduce((text, p) => (keys[p.api] ? hideKey({ key: keys[p.api] }, text) : text), (e as Error).message);
     if (!(e instanceof RecipeError)) { console.error(message); return 2; }
+    if (e.notice) { console.error(`${t("No result")}: ${tell(e.notice, lang)}`); return 1; }
     console.error(`${t("No result: the API has changed, and the recipe could be wrong.")}\n${e.changes.length ? describe(e.changes, lang).join("\n") : message}`);
     if (name) console.error(t("Ask again to renew it: npx verge-lang save \"{0}\" as {1}", recipe.question, name));
     return 1;

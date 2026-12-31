@@ -81,6 +81,43 @@ export function parseJson(text: string): unknown {
   return undefined;
 }
 
+/** What a server counted for one answer, where it tells. */
+export interface Usage { read: number; written: number }
+
+/** Node itself gives up after 5 minutes without a first letter. That is another thing than a server that is not there. */
+const slow = (e: unknown): boolean => ((e as { cause?: { code?: string } }).cause)?.code === "UND_ERR_HEADERS_TIMEOUT";
+
+/** So many blanks in a row are not an answer any more. */
+const BLANKS = 400;
+
+/**
+ * Reads an answer while it is being written. Some small models finish their JSON and then send blanks until they run
+ * into a limit, which takes minutes and costs tokens. Reading stops there. A server that does not stream is read as a whole.
+ */
+async function written(response: Response, piece: (chunk: never) => { text?: unknown; usage?: Usage }, onUsage?: (usage: Usage) => void): Promise<string | undefined> {
+  let text = "", found = false;
+  const take = (chunk: unknown) => {
+    const error = (chunk as { error?: string | { message?: string } }).error;
+    if (error) throw new Error(typeof error === "string" ? error : error.message ?? "The server reported an error");
+    const got = piece(chunk as never);
+    if (typeof got.text === "string") { text += got.text; found = true; }
+    if (got.usage) onUsage?.(got.usage);
+  };
+  const line = (l: string) => { const data = l.replace(/^data:/, "").trim(); if (data.startsWith("{")) take(JSON.parse(data)); };
+  if (!/event-stream|ndjson/.test(response.headers.get("content-type") ?? "")) { take(await response.json()); return found ? text : undefined; }
+  const reader = response.body!.getReader(), decoder = new TextDecoder();
+  let rest = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    rest += done ? decoder.decode() : decoder.decode(value, { stream: true });
+    const lines = rest.split("\n");
+    rest = done ? "" : lines.pop()!;
+    lines.forEach(line);
+    if (done) return found ? text : undefined;
+    if (text.length > BLANKS && text.length - text.trimEnd().length >= BLANKS) { await reader.cancel().catch(() => {}); return text.trimEnd(); }
+  }
+}
+
 /** "output" is stricter: every field is required and no others are allowed. It cannot express Map. */
 function jsonSchema(contract: Contract<unknown>): Record<string, unknown> {
   const { input, output } = contract["~standard"].jsonSchema;
@@ -96,24 +133,26 @@ export interface OllamaOptions {
   think?: boolean;
   /** Ollama model options. The temperature is 0 unless set here. */
   options?: Record<string, unknown>;
+  /** Is told how many tokens were read and written, after each answer. */
+  onUsage?: (usage: Usage) => void;
 }
 
 /** A model that runs locally in Ollama. */
-export function ollama({ model, url = "http://localhost:11434", think, options }: OllamaOptions): Model {
+export function ollama({ model, url = "http://localhost:11434", think, options, onUsage }: OllamaOptions): Model {
   return async ({ messages, schema, signal }) => {
     const response = await fetch(`${url.replace(/\/$/, "")}/api/chat`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model, messages, format: schema, think, stream: false, options: { temperature: 0, ...options } }),
+      body: JSON.stringify({ model, messages, format: schema, think, stream: true, options: { temperature: 0, ...options } }),
       signal,
     }).catch((cause: unknown) => {
       if (signal?.aborted) throw cause;
-      throw new Error(`Cannot reach Ollama at ${url}. Is it running?`, { cause });
+      throw new Error(slow(cause) ? `${model} did not begin to answer within 5 minutes. The computer may be too slow for so long a text.` : `Cannot reach Ollama at ${url}. Is it running?`, { cause });
     });
     if (!response.ok) throw new Error(`Ollama answered ${response.status}: ${(await response.text()).slice(0, 500)}`);
-    const reply = await response.json() as { message?: { content?: unknown } };
-    if (typeof reply.message?.content !== "string") throw new Error("Ollama sent a reply without message.content");
-    return reply.message.content;
+    const text = await written(response, (c: { message?: { content?: unknown }; prompt_eval_count?: number; eval_count?: number }) => ({ text: c.message?.content, usage: c.eval_count === undefined ? undefined : { read: c.prompt_eval_count ?? 0, written: c.eval_count } }), onUsage);
+    if (text === undefined) throw new Error("Ollama sent a reply without message.content");
+    return text;
   };
 }
 
@@ -124,23 +163,26 @@ export interface OpenAIOptions {
   key?: string;
   /** Further fields of the request, e.g. `{ temperature: 0 }`. */
   options?: Record<string, unknown>;
+  /** Is told how many tokens were read and written, after each answer, where the server counts them. */
+  onUsage?: (usage: Usage) => void;
 }
 
 /** Any server with the OpenAI chat completions interface: LM Studio, llama.cpp, vLLM and many hosted ones. */
-export function openai({ model, url, key, options }: OpenAIOptions): Model {
+export function openai({ model, url, key, options, onUsage }: OpenAIOptions): Model {
   const name = `${url} ${model}`;
   return async ({ messages, schema, signal }) => {
     const { $schema: _, ...plain } = schema;
+    const stream = { stream: true, ...(onUsage ? { stream_options: { include_usage: true } } : {}) };
     const send = (shape: boolean) => fetch(`${url.replace(/\/$/, "")}/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
       body: JSON.stringify(shape
-        ? { model, messages, response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: plain } }, ...options }
-        : { model, messages: [...messages.slice(0, -1), { ...messages[messages.length - 1], content: `${messages[messages.length - 1].content}\n\nReply with JSON only, no other text, that fits this JSON Schema:\n${JSON.stringify(plain)}` }], ...options }),
+        ? { model, messages, response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: plain } }, ...stream, ...options }
+        : { model, messages: [...messages.slice(0, -1), { ...messages[messages.length - 1], content: `${messages[messages.length - 1].content}\n\nReply with JSON only, no other text, that fits this JSON Schema:\n${JSON.stringify(plain)}` }], ...stream, ...options }),
       signal,
     }).catch((cause: unknown) => {
       if (signal?.aborted) throw cause;
-      throw new Error(`Cannot reach ${url}. Is the server running?`, { cause });
+      throw new Error(slow(cause) ? `${model} did not begin to answer within 5 minutes. The computer may be too slow for so long a text.` : `Cannot reach ${url}. Is the server running?`, { cause });
     });
     let response = await send(!shapeless.has(name));
     if (!shapeless.has(name) && [400, 404, 422].includes(response.status)) {
@@ -149,10 +191,10 @@ export function openai({ model, url, key, options }: OpenAIOptions): Model {
       if (second.ok) { shapeless.add(name); response = second; }
     }
     if (!response.ok) throw new Error(`The server answered ${response.status}: ${(await response.text()).slice(0, 500)}`);
-    const reply = await response.json() as { choices?: { message?: { content?: unknown } }[]; error?: { message?: string } };
-    const content = reply.choices?.[0]?.message?.content;
-    if (typeof content !== "string") throw new Error(reply.error?.message ?? "The server sent a reply without message.content");
-    return content;
+    type Chunk = { choices?: { message?: { content?: unknown }; delta?: { content?: unknown } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } | null };
+    const text = await written(response, (c: Chunk) => ({ text: (c.choices?.[0]?.message ?? c.choices?.[0]?.delta)?.content, usage: c.usage ? { read: c.usage.prompt_tokens ?? 0, written: c.usage.completion_tokens ?? 0 } : undefined }), onUsage);
+    if (text === undefined) throw new Error("The server sent a reply without message.content");
+    return text;
   };
 }
 /** Models that refused a schema once are not asked for one again. */

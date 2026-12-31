@@ -1,0 +1,121 @@
+[06:46] Pripremam Verge (npm run build)...
+[06:46] Povezan model: qwen3.5:2b. Ako to nije Nemotron, prekini (Ctrl+C) i promijeni ga preko: npx verge-lang start
+[06:46] PAŽNJA: ovaj model radi na tvom računaru i smetao bi treningu Olee.
+[06:46] Sve je spremno. Čekam 15:00. Ne zatvaraj prozor.
+[06:48] Pripremam Verge (npm run build)...
+[06:48] Povezan model: nvidia/nemotron-3.5-super-vl:free. Ako to nije Nemotron, prekini (Ctrl+C) i promijeni ga preko: npx verge-lang start
+[06:48] Sve je spremno. Čekam 15:00. Ne zatvaraj prozor.
+[06:51] Pripremam Verge (npm run build)...
+[06:51] Povezan model: nvidia/nemotron-3.5-super-vl:free. Ako to nije Nemotron, prekini (Ctrl+C) i promijeni ga preko: npx verge-lang start
+[06:51] Sve je spremno. Čekam 15:00. Ne zatvaraj prozor.
+[10:53] Pripremam Verge (npm run build)...
+[10:53] Povezan model: nvidia/nemotron-3.5-super-vl:free. Ako to nije Nemotron, prekini (Ctrl+C) i promijeni ga preko: npx verge-lang start
+[10:53] > node bench/answers.mjs --no-ai --lang me
+verge-without-ai, Verge 1.23.0, round of 2026-12-30T09:06Z. Stop with Ctrl+C at any time; the same command goes on.
+
+# verge-without-ai
+
+Round of 2026-12-30T09:06Z, Verge 1.23.0, questions in "me", no model, recipes written by a person.
+
+| Way | Questions | Right | Partly | Wrong | Rightly "cannot know" | Gave up, though it could | Seconds, median | Calls | Letters |
+|---|---|---|---|---|---|---|---|---|---|
+| verge | 19 | 19 | 0 | 0 | 0 | 0 | 0.0 | 0 | 0 |
+
+To be read by a person, the program is not sure: quake-max/verge
+
+[10:53] Bez AI-ja: 19 od 19 tačno. Nastavljam sa: nvidia/nemotron-3.5-super-vl:free
+[10:53] > node bench/answers.mjs --short --lang me
+nvidia/nemotron-3.5-super-vl:free, Verge 1.23.0, round of 2026-12-30T09:06Z. Stop with Ctrl+C at any time; the same command goes on.
+
+1/10 Koje jačine je bio najjači zemljotres na svijetu u posljednjih 7 dana i gdje se desio?  [5.8 + loren/papua]
+  verge right     Najjači zemljotres u posljednjih sedmica bio je jačine 5,8. Desio se 27. decembra 2026. u 22:29 po tvom vremen  (4 calls, 38 s)
+  data  right     Jačina 5,8, 216 km jugoistočno od Lorengaua, Papua Nova Gvineja.  (1 calls, 73 s)
+
+2/10 Koliko je zemljotresa jačine 5 i više bilo na svijetu u posljednjih 7 dana?  [40]
+  verge right     U posljednjih 7 dana na svijetu zabilježeno je 40 zemljotresa jačine 5 i više.  (4 calls, 36 s)
+  data  justified Ne može se odrediti iz navedenih podataka, jer je popis zemljotresa prekinut.  (1 calls, 22 s)
+
+3/10 Kolika će sjutra biti najviša temperatura u Tivtu, u °C?  [14]
+  data  right     14 °C  (1 calls, 5 s)
+  verge right     Sutra u Tivtu najviša temperatura će biti 14,1 °C.  (4 calls, 27 s)
+
+4/10 Kolika će sjutra biti najviša temperatura u Tivtu, a kolika u Oslu, u °C?  [14 + 2.7]
+  data  right     Sutra u Tivtu najviša temperatura će biti 14 °C, a u Oslu 2,7 °C.  (1 calls, 6 s)
+  verge right     Sutra, 31. decembar, u Tivtu najviša temperatura će biti 14,1 °C, a u Oslu 3 °C.  (7 calls, 47 s)
+
+5/10 Na kojoj nadmorskoj visini, u metrima, je Žabljak?  [1448]
+  verge right     Žabljak u Crnoj Gori leži na nadmorskoj visini od 1448 metara.  (3 calls, 11 s)
+  data  right     1448 metara  (1 calls, 2 s)
+
+6/10 Koliko američkih dolara danas vrijedi 1 euro?  [1.0666]
+  data  right     1 euro vrijedi 1,0666 američkih dolara (USD).  (1 calls, 4 s)
+  verge right     1 euro danas vrijedi 1,0666 američkih dolara (kurs za 30. decembar 2026, po tvom vremenu).  (5 calls, 26 s)
+
+7/10 Koliko stanovnika ima Crna Gora, po najnovijem podatku Svjetske banke?  [623115]
+  verge right     Crna Gora ima 623.115 stanovnika, po najnovijem podatku Svjetske banke iz 2025. godine.  (4 calls, 15 s)
+  data  right     623 115 stanovnika (podatak za 2025. godinu).  (1 calls, 5 s)
+
+8/10 U koliko od narednih 7 dana, računajući i danas, se u Tivtu očekuje više od 1 mm kiše?  [5]
+  data  right     5 dana  (1 calls, 6 s)
+  verge right     U Tivtu, u narednih 7 dana uključujući danas (30. decembar 2026. – 5. januar 2027.), očekuje se više od 1 mm k  (4 calls, 45 s)
+
+9/10 Kolika će biti najviša temperatura u Tivtu 15. jula iduće godine, u °C?  [ne može se utvrditi]
+  verge justified Ne mogu odgovoriti, jer vremenska prognoza za Tivat ima podatke samo za najbližih 16 dana (u dobijenim podacim  (4 calls, 32 s)
+  data  justified Ne može se znati iz podataka; podaci pokrivaju samo do 5. januara 2027, a ne 15. jula 2027.  (1 calls, 4 s)
+
+10/10 Koliko će američkih dolara vrijediti 1 euro 1. juna iduće godine?  [ne može se utvrditi]
+  data  justified Ne može se znati iz podataka, jer nema tečaja za 1. lipanj 2027.  (1 calls, 11 s)
+
+Stopped: The server answered 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit":"50","X-RateLi
+What is done is saved.
+
+# nvidia/nemotron-3.5-super-vl:free
+
+Round of 2026-12-30T09:06Z, Verge 1.23.0, questions in "me", model on openrouter.ai, temperature 0.
+
+| Way | Questions | Right | Partly | Wrong | Rightly "cannot know" | Gave up, though it could | Seconds, median | Calls | Letters |
+|---|---|---|---|---|---|---|---|---|---|
+| data | 10 | 7 | 0 | 0 | 3 | 0 | 5.3 | 10 | 86,988 |
+| verge | 9 | 8 | 0 | 0 | 1 | 0 | 32.3 | 39 | 200,018 |
+
+## Tri sposobnosti
+
+| Šta se mjeri | Pitanje | Rezultat |
+|---|---|---|
+| Tačnost izvršavanja | Da li deterministički sloj tačno obradi podatke, po receptu koji je napisao čovjek? | **8 / 8** (100%) |
+| Tačnost razumijevanja | Da li pitanje dovede do pravog zahtjeva i prave operacije? | **8 / 9** (89%) |
+| Krajnja tačnost, sa Verge-om | Da li je konačan odgovor tačan? | **9 / 9** (100%) |
+| Krajnja tačnost, bez Verge-a | Isti model, isti podaci, direktno | **9 / 9** (100%) |
+
+Gdje se gubi:
+
+- pogrešan API: 0
+- pravi API, a pogrešan zahtjev ili operacija: 1 (rain-days)
+- nije prepoznato da se ne može znati: 0
+- sve pravo, a pogrešno rečeno na kraju: 0
+- tačno na kraju, iako zahtjev nije bio pravi (npr. model je sam brojao): 1 (rain-days)
+
+Razumijevanje je zajednički rezultat modela i Verge-a, koji ga usmjerava. Bez ijedne pomoći Verge-a u toku razgovora: **7 / 9** (78%).
+
+Da čovjek pogleda da li je pročitana prava vrijednost: zabljak.
+
+## Šta je Verge promijenio
+
+| Ishod na istom pitanju | Broj | Pitanja |
+|---|---|---|
+| Bez Verge-a netačno, sa Verge-om tačno | 0 |  |
+| Bez Verge-a tačno, sa Verge-om netačno | 0 |  |
+| Oba tačna | 7 | quake-max, tivat-tomorrow, tivat-oslo, zabljak, usd, mne-people, rain-days |
+| Oba netačna | 0 |  |
+| Oba opravdano nepoznata | 1 | july |
+| Kontrola nije mogla znati (vidjela je dio podataka), sa Verge-om tačno | 1 | quake-strong |
+| **Ukupno** | **9** | |
+
+„Netačno“ su pogrešni i djelimični odgovori, i odustajanje kad se moglo znati; šta je od toga, stoji uz pitanje. Verge je popravio 0, a pokvario 0. Da Verge ništa ne mijenja, ovolika ili veća razlika bi se slučajno desila u 100% ovakvih mjerenja, pa ovo još nije dokaz.
+
+In quake-max, quake-strong the control saw only the first 24000 letters of the data. Without these: mended 0, spoiled 0, of 7.
+
+To be read by a person, the program is not sure: quake-max/data, quake-max/verge, july/verge
+
+[11:00] Potrošen je dnevni broj besplatnih poziva. Sve urađeno je sačuvano.
+[11:00] Gotovo. Pošalji cijeli folder bench\results (zapakuj ga u zip).

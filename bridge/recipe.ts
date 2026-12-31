@@ -6,7 +6,8 @@ import { shapeOf } from "../data/rules.js";
 import { tsShape } from "../data/targets.js";
 import { type Api, get, resolvePath } from "./api.js";
 import { type Rec, compute, readable } from "./compute.js";
-import { type Load, type Part, type PartResult, type Recipe, type RecipeFile, RECIPE_OPS, type RecipeOp, type RunResult, expand, isAt, play, work } from "./play.js";
+import { type Load, type Part, type PartResult, type Recipe, type RecipeFile, RECIPE_OPS, type RecipeOp, type RunResult, expand, isAt, noticesOf, play, work } from "./play.js";
+import { type Notice, tell } from "./notice.js";
 import { type AnswerOptions, type Reply, answer, unknownNumbers } from "./run.js";
 
 export { type Part, type PartResult, type Recipe, RecipeError, type RecipeFile, type RunResult, expand, show } from "./play.js";
@@ -36,7 +37,7 @@ export const run = (recipe: Recipe | RecipeFile, options: RunOptions = {}): Prom
 export async function build(drafts: Draft[], apis: Api[], question: string, { now = new Date(), signal, zone = Intl.DateTimeFormat().resolvedOptions().timeZone, load }: { now?: Date; signal?: AbortSignal; zone?: string; load?: Load } = {}): Promise<{ recipe: Recipe; result: RunResult }> {
   if (!Array.isArray(drafts) || drafts.length === 0 || drafts.length > 4) throw new Error("a recipe has 1 to 4 parts");
   load ??= loader({ keys: Object.fromEntries(apis.map((a) => [a.name, a.key])), signal });
-  const parts: Part[] = [], results: PartResult[] = [];
+  const parts: Part[] = [], results: PartResult[] = [], notices: Notice[] = [];
   for (const d of drafts) {
     const api = apis.find((a) => a.name.toLowerCase() === String(d?.api).trim().toLowerCase()) ?? (apis.length === 1 ? apis[0] : undefined);
     if (!api) throw new Error(`there is no API named ${JSON.stringify(d?.api)}. There are: ${apis.map((a) => a.name).join(", ")}`);
@@ -52,13 +53,14 @@ export async function build(drafts: Draft[], apis: Api[], question: string, { no
     const address = resolvePath(api, expand(/^https?:/i.test(d.path) ? d.path.trim() : path, now, zone));
     const data = await load(address, { api: api.name, base: api.base });
     const one = { label: String(d.label ?? "").trim().slice(0, 80) || question.slice(0, 80), op, field, where: where && expand(where, now, zone), show };
-    const { result, table, fields, fitting, distinct } = work(one, data);
-    if (op === "value" && distinct > 1) throw new Error(`value needs a condition that fits one record, but ${fitting} fit`);
-    if (op === "value" && result.value === null) throw new Error(`nothing fits, so ${field} has no value`);
+    const done = work(one, data, {}, address), { result, table, fields, fitting, records } = done;
+    if (op === "value" && fitting > 1) throw new Error(`value needs a condition that fits exactly one record, but ${fitting} fit`);
+    if (op === "value" && result.value === null) throw new Error(fitting === 1 ? `the record is there, but ${field} is empty in it` : `nothing fits, so ${field} has no value`);
+    notices.push(...noticesOf(done, field).map((n) => ({ ...n, ...(drafts.length > 1 ? { part: one.label } : {}) })));
     results.push(result);
-    parts.push({ label: one.label, api: api.name, base: api.base, path, op, ...(field ? { field } : {}), ...(where ? { where } : {}), ...(show.length ? { show } : {}), table, fields, seen: slim(remember(data, now), fields) });
+    parts.push({ label: one.label, api: api.name, base: api.base, path, op, ...(field ? { field } : {}), ...(where ? { where } : {}), ...(show.length ? { show } : {}), table, fields, had: { records, fitted: fitting }, seen: slim(remember(data, now), fields) });
   }
-  return { recipe: { version: 1, question, saved: now.toISOString(), zone, parts }, result: { question, value: results[0].value, parts: results, warnings: [] } };
+  return { recipe: { version: 1, question, saved: now.toISOString(), zone, parts }, result: { question, value: results[0].value, parts: results, warnings: [], notices } };
 }
 
 /** What was seen of the used fields, and of what they stand in. */
@@ -89,6 +91,7 @@ const SCHEMA = {
 
 export async function save(model: Model, apis: Api[], question: string, options: AnswerOptions = {}): Promise<Saved> {
   const reply = await answer(model, apis, question, options);
+  if (reply.notice) return { reply, problem: tell(reply.notice, options.lang), sure: false };
   if (reply.from !== "api") return { reply, problem: NO_API, sure: false };
   if (reply.unconfirmed.length > 0) return { reply, problem: `${reply.unconfirmed.join(", ")} is not in the data`, sure: false };
   const now = new Date(), { signal } = options;
@@ -122,7 +125,7 @@ ${shapes.join("\n\n")}${done.length ? `\n\nWorked out for the answer:\n${done.jo
     signal?.throwIfAborted();
     const raw = await model({ messages: [...messages], schema: SCHEMA, signal });
     const draft = parseJson(raw) as { parts?: Draft[]; cannot?: string | null } | undefined;
-    const say = (content: string) => { messages.push({ role: "assistant", content: raw }, { role: "user", content }); };
+    const say = (content: string) => { messages.push({ role: "assistant", content: draft ? raw : raw.trim().slice(0, 300) || "{}" }, { role: "user", content }); };
     if (Array.isArray(draft?.parts) && draft.parts.length === 0 && draft.cannot) return { reply, problem: draft.cannot, sure: false };
     try {
       const made = await build(draft?.parts ?? [], apis, question, { now, signal, zone, load });

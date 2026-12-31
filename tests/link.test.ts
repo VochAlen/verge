@@ -36,7 +36,7 @@ test("damaged and hostile links are refused", async () => {
     ...[{ op: "delete" }, { base: "file:///etc/passwd" }, { base: "https://a:b@x.com" }, { base: "javascript:alert(1)" }, { where: "a".repeat(501) }, { seen: null }, { seen: { version: 1, parts: { a: null } } }, { fields: "x" }, { label: 5 }].map((x) => pack({ ...good, parts: [{ ...p, ...x }] }))])
     assert.throws(() => fromLink(bad), /link/, bad.slice(0, 80));
   await assert.rejects(run(fromLink(pack({ ...good, parts: [{ ...p, path: "https://evil.com/x" }] }))), /must be below/);
-  assert.equal(show({ question: "", value: "a\u001b[31mb", warnings: [], parts: [{ label: "", op: "value", value: "a\u001b[31mb" }] }), "a [31mb");
+  assert.equal(show({ question: "", value: "a\u001b[31mb", warnings: [], notices: [], parts: [{ label: "", op: "value", value: "a\u001b[31mb" }] }), "a [31mb");
 });
 test("keys and addresses of a private network are not shared", async () => {
   const good = await make(), at = (b: string, path = "/orders") => notForOthers({ ...good, parts: [{ ...good.parts[0], base: b, path }] });

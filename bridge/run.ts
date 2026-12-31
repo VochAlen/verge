@@ -2,13 +2,15 @@
 import { type Message, type Model, parseJson } from "../ai.js";
 import { readNumber } from "../data/tidy.js";
 import { type Api, get, hideKey, offersFor, resolvePath, shorten } from "./api.js";
-import { type Computed, OPS, type Op, type Question, compute, fieldsOf, numbersIn, readable } from "./compute.js";
+import { type Computed, OPS, type Op, type Question, compute, fieldsOf, numbersIn, find, readable } from "./compute.js";
 import { CATALOG } from "./catalog.js";
 import { warnings } from "./warn.js";
+import { type Completeness, completeness } from "./whole.js";
+import { type Notice, type Why, tell } from "./notice.js";
 import { findInSource } from "../ask/source.js";
 import type { Lang } from "../messages.js";
 
-export interface Step { api: string; address: string; ok: boolean; /** What came back, shortened, or the reason of a failure. */ result: string; cut: boolean; /** Records that do not fit the others. */ warnings: string[]; /** Verge worked this out from the data before; nothing was fetched. */ computed?: boolean; /** What was worked out. */ asked?: Question }
+export interface Step { api: string; address: string; ok: boolean; /** What came back, shortened, or the reason of a failure. */ result: string; cut: boolean; /** Records that do not fit the others. */ warnings: string[]; /** Whether these are all the records. */ completeness?: Completeness; /** The same for a person, if it is in doubt. */ remark?: string; /** Verge worked this out from the data before; nothing was fetched. */ computed?: boolean; /** What was worked out. */ asked?: Question }
 /** Pasted text to answer from, next to the APIs. */
 export interface Text { name: string; text: string }
 export interface Reply {
@@ -26,9 +28,11 @@ export interface Reply {
    * - nowhere: there is no usable answer
    */
   from: "api" | "text" | "none" | "model" | "nowhere";
+  /** Only with `nowhere`: why Verge ended it. `tell` makes a sentence of it. */
+  notice?: Notice;
 }
 export interface Turn { question: string; answer: string }
-export interface AnswerOptions { texts?: Text[]; history?: Turn[]; now?: string; signal?: AbortSignal; onStep?: (s: Step) => void; calls?: number; lang?: Lang }
+export interface AnswerOptions { texts?: Text[]; history?: Turn[]; now?: string; signal?: AbortSignal; onStep?: (s: Step) => void; /** So many addresses may be read. Default: 6. */ calls?: number; /** So many calls to the model. Default: 8. */ most?: number; /** After so many seconds it ends without an answer. Default: 120. */ seconds?: number; lang?: Lang }
 
 /** Such questions cannot be answered from the beginning of a list. */
 const EXTREME = /(?<!\p{L})(naj\p{L}{3,}|ukupno|zbir|prosje\p{L}+|largest|biggest|smallest|highest|lowest|strongest|weakest|longest|shortest|cheapest|total|average)(?!\p{L})/iu;
@@ -40,6 +44,8 @@ const OTHER_SPAN = /(?<!\p{L})(danas|juče|mjesec|mesec|godin|today|yesterday|mo
 /** With more APIs than this, the model first picks the ones worth looking at. */
 const MANY = 6;
 const PICKED = 4;
+/** So many letters of a list stay in the conversation once something was computed from it. */
+const KEPT = 1500;
 
 const optional = { anyOf: [{ type: "string" }, { type: "null" }] };
 const schemaFor = (actions: string[], fields: string[]) => ({
@@ -97,9 +103,29 @@ async function pick(model: Model, apis: Api[], question: string, history: Turn[]
   return apis.map((a) => ({ a, n: words.filter((w) => line(a).toLowerCase().includes(w.slice(0, 6))).length })).filter((x) => x.n > 0 || apis.length > MANY).sort((x, y) => y.n - x.n).slice(0, PICKED).map((x) => x.a);
 }
 
-export async function answer(model: Model, apis: Api[], question: string, options: AnswerOptions = {}): Promise<Reply> {
+/** Knows when to stop: at most `most` calls to the model, `seconds` in all, and not on and on without getting further. */
+export async function answer(ask: Model, apis: Api[], question: string, options: AnswerOptions = {}): Promise<Reply> {
+  const { most = 8, seconds = 120, signal } = options, steps: Step[] = [];
+  const clock = AbortSignal.timeout(seconds * 1000), both = signal ? AbortSignal.any([signal, clock]) : clock;
+  let asked = 0;
+  const model: Model = (request) => { if (asked >= most) throw new Halt("calls"); asked++; return ask(request); };
+  const late = new Promise<never>((_, no) => both.addEventListener("abort", () => no(new Halt("time")), { once: true }));
+  late.catch(() => {});
+  // A model function of somebody else may not listen to the signal, so the clock is watched here as well.
+  try { return await Promise.race([talk(model, apis, question, steps, { ...options, signal: both }), late]); }
+  catch (e) {
+    signal?.throwIfAborted();
+    const why = e instanceof Halt ? e.why : clock.aborted ? "time" : undefined;
+    if (!why) throw e;
+    return { text: "", steps: [...steps], unconfirmed: [], from: "nowhere", notice: { code: "VERGE-STOPPED", level: "error", why, calls: asked, seconds } };
+  }
+}
+
+async function talk(model: Model, apis: Api[], question: string, steps: Step[], options: AnswerOptions): Promise<Reply> {
   const { texts = [], history = [], now = new Date().toString(), signal, onStep, calls = 6, lang = "en" } = options;
-  const shown = apis.length > MANY ? await pick(model, apis, question, history, signal) : [...apis];
+  // What the words of the question say for sure need not be asked. The model still sees the names of the others.
+  const clear = apis.length > MANY && history.length === 0 ? byWords(apis, question) : [];
+  const shown = apis.length <= MANY ? [...apis] : clear.length > 0 && clear.length < PICKED ? withPlaces(clear, apis) : await pick(model, apis, question, history, signal);
   const others = apis.filter((a) => !shown.includes(a));
   const has = apis.length > 0;
   const fields = [...(has ? ["api", "path", "op", "field", "where"] : []), "text", ...(texts.length ? ["quote"] : [])];
@@ -109,13 +135,15 @@ export async function answer(model: Model, apis: Api[], question: string, option
     ...history.slice(-3).flatMap((t): Message[] => [{ role: "user", content: t.question }, { role: "assistant", content: JSON.stringify({ do: "answer", text: t.answer }) }]),
     { role: "user", content: question },
   ];
-  const steps: Step[] = [];
   const data: unknown[] = [];
+  const read = new Map<string, unknown>();
   const known = [question, ...texts.map((t) => t.text), ...history.slice(-3).flatMap((t) => [t.question, t.answer])];
   let last: { api: Api; address: string; data: unknown } | undefined;
   const said = new Set<string>();
   /** Each kind of objection is made once. After that the answer is passed on with a warning. */
-  const once = (kind: string) => !said.has(kind) && !!said.add(kind);
+  const once = (kind: string) => idle < IDLE - 1 && !said.has(kind) && !!said.add(kind);
+  /** How many turns in a row brought nothing new, and how many steps had worked before. */
+  let idle = -1, worked = 0;
   const step = (s: Step) => { steps.push(s); onStep?.(s); };
   /** Reads an API, and says to the model what came. */
   const extreme = EXTREME.test(question);
@@ -123,15 +151,20 @@ export async function answer(model: Model, apis: Api[], question: string, option
     let address = path;
     try {
       address = resolvePath(api, path);
+      const id = `${api.name} ${address}`;
+      // Asked for again, it is not fetched and not shown again. But now it is the data that compute works on.
+      if (read.has(id)) { last = { api, address, data: read.get(id) }; return "You have this data already. It is now the data that compute works on. Use compute, or answer."; }
       const got = readable(await get(api, address, signal));
+      read.set(id, got);
       data.push(got);
       last = { api, address, data: got };
       // For a sum over everything, a few records are enough to see the fields. Less to read is much faster on a small computer.
       const { text, cut } = shorten(got, extreme && JSON.stringify(got).length > 8000 ? 2500 : 8000);
       const odd = warnings(got, lang);
       const result = hideKey(api, text);
-      step({ api: api.name, address, ok: true, result, cut, warnings: odd });
-      return `Data from ${api.name}${cut ? " (lists are shortened; use compute, or ask for less)" : ""}:\n<<<\n${result}\n>>>${odd.length ? `\nThese records do not fit the others and may be mistakes. Mention them if they matter for the answer:\n${odd.map((w) => `- ${w}`).join("\n")}` : ""}`;
+      const all = allOf(got, address), remark = all?.status === "partial" ? tell({ code: "VERGE-DATA-PARTIAL", level: "warning", records: all.records, total: all.total }, lang) : all?.suspected ? tell({ code: "VERGE-DATA-SUSPECTED-PAGE", level: "warning", records: all.records }, lang) : undefined;
+      step({ api: api.name, address, ok: true, result, cut, warnings: odd, ...(all ? { completeness: all } : {}), ...(remark ? { remark } : {}) });
+      return `${all?.status === "partial" ? `The API has more records than these ${all.records}${all.total ? ` (${all.total} in all)` : ""}. A count, sum or largest over them is not the whole. Ask for a larger page or the rest if the API allows it, or say in the answer that it covers only these.\n` : ""}Data from ${api.name}${cut ? " (lists are shortened; use compute, or ask for less)" : ""}:\n<<<\n${result}\n>>>${odd.length ? `\nThese records do not fit the others and may be mistakes. Mention them if they matter for the answer:\n${odd.map((w) => `- ${w}`).join("\n")}` : ""}`;
     } catch (e) {
       signal?.throwIfAborted();
       const result = hideKey(api, (e as Error).message);
@@ -150,13 +183,20 @@ export async function answer(model: Model, apis: Api[], question: string, option
     if (plain) p.where = { type: "null" };
     return s;
   };
-  for (let turn = 0; turn < calls + 6; turn++) {
+  for (;;) {
     signal?.throwIfAborted();
+    const good = steps.filter((s) => s.ok).length;
+    // Where only one thing is allowed next, Verge is leading the model. That ends by itself after a few turns, and does not count here.
+    idle = good > worked || idle < 0 ? 0 : only ? idle : idle + 1;
+    worked = good;
+    if (idle >= IDLE) throw new Halt("stuck");
     const raw = await model({ messages: [...messages], schema: only ?? schema, signal });
     const forced = !!only;
     only = undefined;
-    const reply = parseJson(raw) as Record<string, string | null | undefined> | undefined;
-    const say = (content: string) => { messages.push({ role: "assistant", content: raw }, { role: "user", content }); };
+    const reply = (parseJson(raw) ?? unclosed(raw)) as Record<string, string | null | undefined> | undefined;
+    // What cannot be read is not sent back whole: it would be paid for again in every further call.
+    const sent = reply ? JSON.stringify(reply) : raw.trim().slice(0, 300);
+    const say = (content: string) => { messages.push({ role: "assistant", content: sent || "{}" }, { role: "user", content }); };
     const named = () => apis.find((a) => a.name.toLowerCase() === String(reply?.api).trim().toLowerCase()) ?? (apis.length === 1 ? apis[0] : undefined);
     const unknown = () => say(`There is no API named ${JSON.stringify(reply?.api)}. There are: ${apis.map((a) => a.name).join(", ")}.`);
 
@@ -180,6 +220,8 @@ export async function answer(model: Model, apis: Api[], question: string, option
         sum = got;
         const { text, cut } = shorten(got, 4000);
         step({ api: last.api.name, address: last.address, ok: true, result: text, cut, warnings: [], computed: true, asked: { op: got.op, field: got.field, where: got.where } });
+        // The long list has done its work. Without this it would be read, and paid for, again in every further call.
+        for (const m of messages) if (m.role === "user" && m.content.includes("Data from ") && m.content.length > KEPT * 2) m.content = `${m.content.slice(0, KEPT)}\n... (left out here; compute still works over all records)\n>>>`;
         say(`Computed by Verge over all records:\n${text}`);
       } catch (e) {
         say(`That cannot be computed: ${(e as Error).message}`);
@@ -243,14 +285,35 @@ export async function answer(model: Model, apis: Api[], question: string, option
     }
     say(`Reply with one JSON object only, with "do" as one of: ${schema.properties.do.enum.join(", ")}.`);
   }
-  return { text: "", steps, unconfirmed: [], from: "nowhere" };
 }
+
+/** After so many answers in a row that cannot be read, or that bring nothing new, asking again does not help. */
+const IDLE = 3;
+class Halt extends Error { constructor(readonly why: Why) { super(why); } }
+
+/**
+ * {"do":"call","api":"Earthquakes","path":"/x"      <- and then only blanks. All that matters is there, only the end is missing.
+ * Done only here, for one flat object whose last value is complete. In data taken from a text, a missing end could hide a loss.
+ */
+export function unclosed(text: string): unknown {
+  const t = text.trimEnd().replace(/,$/, "");
+  return /^\s*\{[^{}[\]]*("|null|true|false)$/.test(t.replace(/"(?:[^"\\]|\\.)*"/g, '""')) ? parseJson(`${t}}`) : undefined;
+}
+
+const readyOf = (a: Api) => CATALOG.find((c) => c.url === a.url || (new URL(c.url).host === new URL(a.url).host && !/open-meteo/.test(a.url)));
+/** Weather, sea and air are asked for by coordinates, so whoever needs one of them may need to look up a place. */
+function withPlaces(clear: Api[], apis: Api[]): Api[] {
+  const places = apis.find((a) => readyOf(a)?.id === "places");
+  return places && !clear.includes(places) && clear.some((a) => ["weather", "sea", "air"].includes(readyOf(a)?.id ?? "")) ? [...clear, places] : clear;
+}
+function allOf(data: unknown, address: string): Completeness | undefined { try { const w = find(data, []); return completeness(data, w.table, w.records, address); } catch { return undefined; } }
 
 /** APIs that a question names, in words that both have. Costs nothing, and does not depend on how good the model is. */
 export function byWords(apis: Api[], question: string): Api[] {
-  const words = question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  // "4.5 or more" has nothing to do with "more", the sea, and neither has a height above it.
+  const words = question.toLowerCase().replace(/\b(or|and|is|are|any|no|not|once) more\b|\bmore than\b|\b(above|over) (the )?sea\b|\bsea level\b/g, " ").match(/[\p{L}\p{N}]{3,}/gu) ?? [];
   const score = (a: Api) => {
-    const known = CATALOG.find((c) => c.url === a.url || (new URL(c.url).host === new URL(a.url).host && !/open-meteo/.test(a.url)))?.words.split(" ") ?? [];
+    const known = readyOf(a)?.words.split(" ") ?? [];
     const own = a.name.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
     return words.filter((w) => known.some((k) => w.startsWith(k)) || own.some((o) => w.slice(0, 5) === o.slice(0, 5) && w.length >= 4)).length;
   };

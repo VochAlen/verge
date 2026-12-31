@@ -199,7 +199,7 @@ Opcije:
   "Saved in {0}. From now on without AI: npx verge-lang run {1}": "Sačuvano u {0}. Od sada bez AI-ja: npx verge-lang run {1}",
   "There is no recipe named {0} in {1}.": "Nema recepta sa imenom {0} u {1}.",
   "There are no recipes yet. Make one with: npx verge-lang save \"a question\" as name": "Još nema recepata. Napravi ga sa: npx verge-lang save \"pitanje\" as ime",
-  "Something about the API is new, so look at the result:": "U API-ju ima nečeg novog, pa pogledaj rezultat:",
+  "No result": "Nema rezultata",
   "No result: the API has changed, and the recipe could be wrong.": "Nema rezultata: API se promijenio i recept bi mogao da pogriješi.",
   "Ask again to renew it: npx verge-lang save \"{0}\" as {1}": "Pitaj ponovo da ga obnoviš: npx verge-lang save \"{0}\" as {1}",
   "No API is connected. Name an address, or connect one with verge start.": "Nijedan API nije povezan. Navedi adresu ili ga poveži sa verge start.",

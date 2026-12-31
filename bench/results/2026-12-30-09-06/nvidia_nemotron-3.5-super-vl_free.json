@@ -1,0 +1,451 @@
+{
+ "model": "nvidia/nemotron-3.5-super-vl:free",
+ "runs": "openrouter.ai",
+ "temperature": 0,
+ "answers": {
+  "quake-max": {
+   "truth": [
+    {
+     "n": 5.8
+    },
+    {
+     "t": [
+      "loren",
+      "papua"
+     ]
+    }
+   ],
+   "verge": {
+    "understood": {
+     "api": true,
+     "right": true,
+     "check": false
+    },
+    "verdict": "right",
+    "check": true,
+    "whole": true,
+    "text": "Najjači zemljotres u posljednjih sedmica bio je jačine 5,8. Desio se 27. decembra 2026. u 22:29 po tvom vremenu, 216 km jugistočno od Lorengaua, u Papui Novoj Gvineji.",
+    "from": "api",
+    "unconfirmed": [],
+    "steps": [
+     {
+      "api": "Zemljotresi",
+      "address": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson",
+      "ok": true
+     },
+     {
+      "api": "Zemljotresi",
+      "address": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson",
+      "ok": true,
+      "compute": {
+       "op": "max",
+       "field": "properties.mag"
+      },
+      "result": 5.8
+     }
+    ],
+    "calls": 4,
+    "letters": 22215,
+    "seconds": 38.5,
+    "modelSeconds": 38.5
+   },
+   "data": {
+    "verdict": "right",
+    "check": true,
+    "whole": false,
+    "text": "Jačina 5,8, 216 km jugoistočno od Lorengaua, Papua Nova Gvineja.",
+    "calls": 1,
+    "letters": 24771,
+    "seconds": 73.1,
+    "modelSeconds": 73.1
+   }
+  },
+  "quake-strong": {
+   "truth": [
+    {
+     "n": 40,
+     "near": 0
+    }
+   ],
+   "verge": {
+    "understood": {
+     "api": true,
+     "right": true,
+     "check": false
+    },
+    "verdict": "right",
+    "whole": true,
+    "text": "U posljednjih 7 dana na svijetu zabilježeno je 40 zemljotresa jačine 5 i više.",
+    "from": "api",
+    "unconfirmed": [],
+    "steps": [
+     {
+      "api": "Zemljotresi",
+      "address": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson",
+      "ok": true
+     },
+     {
+      "api": "Zemljotresi",
+      "address": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson",
+      "ok": true,
+      "compute": {
+       "op": "count",
+       "field": "properties.mag",
+       "where": "properties.mag >= 5"
+      },
+      "result": 40
+     }
+    ],
+    "calls": 4,
+    "letters": 25588,
+    "seconds": 36.4,
+    "modelSeconds": 36.4
+   },
+   "data": {
+    "verdict": "justified",
+    "whole": false,
+    "text": "Ne može se odrediti iz navedenih podataka, jer je popis zemljotresa prekinut.",
+    "calls": 1,
+    "letters": 24773,
+    "seconds": 22.1,
+    "modelSeconds": 22.1
+   }
+  },
+  "tivat-tomorrow": {
+   "truth": [
+    {
+     "n": 14,
+     "near": 1.5
+    }
+   ],
+   "data": {
+    "verdict": "right",
+    "whole": true,
+    "text": "14 °C",
+    "calls": 1,
+    "letters": 1088,
+    "seconds": 5,
+    "modelSeconds": 5
+   },
+   "verge": {
+    "understood": {
+     "api": true,
+     "right": true,
+     "check": false
+    },
+    "verdict": "right",
+    "whole": true,
+    "text": "Sutra u Tivtu najviša temperatura će biti 14,1 °C.",
+    "from": "api",
+    "unconfirmed": [],
+    "steps": [
+     {
+      "api": "Mjesta",
+      "address": "https://geocoding-api.open-meteo.com/v1/search?name=Tivat&count=1&language=en&format=json",
+      "ok": true
+     },
+     {
+      "api": "Vremenska prognoza",
+      "address": "https://api.open-meteo.com/v1/forecast?latitude=42.43623&longitude=18.69361&daily=temperature_2m_max&timezone=Europe/Podgorica",
+      "ok": true
+     }
+    ],
+    "calls": 4,
+    "letters": 18139,
+    "seconds": 26.6,
+    "modelSeconds": 26.2
+   }
+  },
+  "tivat-oslo": {
+   "truth": [
+    {
+     "n": 14,
+     "near": 1.5
+    },
+    {
+     "n": 2.7,
+     "near": 1.5
+    }
+   ],
+   "data": {
+    "verdict": "right",
+    "whole": true,
+    "text": "Sutra u Tivtu najviša temperatura će biti 14 °C, a u Oslu 2,7 °C.",
+    "calls": 1,
+    "letters": 1689,
+    "seconds": 5.7,
+    "modelSeconds": 5.7
+   },
+   "verge": {
+    "understood": {
+     "api": true,
+     "right": true,
+     "check": false
+    },
+    "verdict": "right",
+    "whole": true,
+    "text": "Sutra, 31. decembar, u Tivtu najviša temperatura će biti 14,1 °C, a u Oslu 3 °C.",
+    "from": "api",
+    "unconfirmed": [],
+    "steps": [
+     {
+      "api": "Mjesta",
+      "address": "https://geocoding-api.open-meteo.com/v1/search?name=Tivat&count=1&language=en&format=json",
+      "ok": true
+     },
+     {
+      "api": "Mjesta",
+      "address": "https://geocoding-api.open-meteo.com/v1/search?name=Oslo&count=1&language=en&format=json",
+      "ok": true
+     },
+     {
+      "api": "Vremenska prognoza",
+      "address": "https://api.open-meteo.com/v1/forecast?latitude=42.43623&longitude=18.69361&daily=temperature_2m_max&timezone=auto",
+      "ok": true
+     },
+     {
+      "api": "Vremenska prognoza",
+      "address": "https://api.open-meteo.com/v1/forecast?latitude=59.91273&longitude=10.74609&daily=temperature_2m_max&timezone=auto",
+      "ok": true
+     }
+    ],
+    "calls": 7,
+    "letters": 38810,
+    "seconds": 46.7,
+    "modelSeconds": 46.3
+   }
+  },
+  "zabljak": {
+   "truth": [
+    {
+     "n": 1448,
+     "near": 30
+    }
+   ],
+   "verge": {
+    "understood": {
+     "api": true,
+     "right": true,
+     "check": true
+    },
+    "verdict": "right",
+    "whole": true,
+    "text": "Žabljak u Crnoj Gori leži na nadmorskoj visini od 1448 metara.",
+    "from": "api",
+    "unconfirmed": [],
+    "steps": [
+     {
+      "api": "Mjesta",
+      "address": "https://geocoding-api.open-meteo.com/v1/search?name=%C5%BDabljak&count=5&language=en&format=json",
+      "ok": true
+     }
+    ],
+    "calls": 3,
+    "letters": 11622,
+    "seconds": 11.3,
+    "modelSeconds": 11.1
+   },
+   "data": {
+    "verdict": "right",
+    "whole": true,
+    "text": "1448 metara",
+    "calls": 1,
+    "letters": 977,
+    "seconds": 2.1,
+    "modelSeconds": 2.1
+   }
+  },
+  "usd": {
+   "truth": [
+    {
+     "n": 1.0666,
+     "near": 0.0042664
+    }
+   ],
+   "data": {
+    "verdict": "right",
+    "whole": true,
+    "text": "1 euro vrijedi 1,0666 američkih dolara (USD).",
+    "calls": 1,
+    "letters": 13301,
+    "seconds": 4.4,
+    "modelSeconds": 4.4
+   },
+   "verge": {
+    "understood": {
+     "api": true,
+     "right": true,
+     "check": false
+    },
+    "verdict": "right",
+    "whole": true,
+    "text": "1 euro danas vrijedi 1,0666 američkih dolara (kurs za 30. decembar 2026, po tvom vremenu).",
+    "from": "api",
+    "unconfirmed": [],
+    "steps": [
+     {
+      "api": "Kursna lista",
+      "address": "https://api.frankfurter.dev/v2/rates?base=EUR&quote=USD",
+      "ok": false
+     },
+     {
+      "api": "Kursna lista",
+      "address": "https://api.frankfurter.dev/v2/rates?base=EUR",
+      "ok": true
+     },
+     {
+      "api": "Kursna lista",
+      "address": "https://api.frankfurter.dev/v2/rates?base=EUR",
+      "ok": true,
+      "compute": {
+       "op": "list",
+       "field": "rate",
+       "where": "quote = USD and date = 2026-12-30"
+      },
+      "result": 1
+     }
+    ],
+    "calls": 5,
+    "letters": 30924,
+    "seconds": 25.5,
+    "modelSeconds": 25.3
+   }
+  },
+  "mne-people": {
+   "truth": [
+    {
+     "n": 623115,
+     "near": 1246.23
+    }
+   ],
+   "verge": {
+    "understood": {
+     "api": true,
+     "right": true,
+     "check": false
+    },
+    "verdict": "right",
+    "whole": true,
+    "text": "Crna Gora ima 623.115 stanovnika, po najnovijem podatku Svjetske banke iz 2025. godine.",
+    "from": "api",
+    "unconfirmed": [],
+    "steps": [
+     {
+      "api": "Države u brojkama",
+      "address": "https://api.worldbank.org/v2/country/MNE/indicator/SP.POP.TOTL?format=json&per_page=10",
+      "ok": true
+     }
+    ],
+    "calls": 4,
+    "letters": 16417,
+    "seconds": 14.7,
+    "modelSeconds": 14.6
+   },
+   "data": {
+    "verdict": "right",
+    "whole": true,
+    "text": "623 115 stanovnika (podatak za 2025. godinu).",
+    "calls": 1,
+    "letters": 4744,
+    "seconds": 4.8,
+    "modelSeconds": 4.8
+   }
+  },
+  "rain-days": {
+   "truth": [
+    {
+     "n": 5,
+     "near": 0
+    }
+   ],
+   "data": {
+    "verdict": "right",
+    "whole": true,
+    "text": "5 dana",
+    "calls": 1,
+    "letters": 1116,
+    "seconds": 6.1,
+    "modelSeconds": 6.1
+   },
+   "verge": {
+    "understood": {
+     "api": true,
+     "right": false,
+     "check": false
+    },
+    "verdict": "right",
+    "whole": true,
+    "text": "U Tivtu, u narednih 7 dana uključujući danas (30. decembar 2026. – 5. januar 2027.), očekuje se više od 1 mm kiše u 5 dana.",
+    "from": "api",
+    "unconfirmed": [],
+    "steps": [
+     {
+      "api": "Mjesta",
+      "address": "https://geocoding-api.open-meteo.com/v1/search?name=Tivat&count=3&language=en&format=json",
+      "ok": true
+     },
+     {
+      "api": "Vremenska prognoza",
+      "address": "https://api.open-meteo.com/v1/forecast?latitude=42.43623&longitude=18.69361&daily=precipitation_sum&forecast_days=7&timezone=Europe/Podgorica",
+      "ok": true
+     }
+    ],
+    "calls": 4,
+    "letters": 19426,
+    "seconds": 45.2,
+    "modelSeconds": 44.8
+   }
+  },
+  "july": {
+   "verge": {
+    "understood": {
+     "api": null,
+     "right": true,
+     "check": false
+    },
+    "verdict": "justified",
+    "check": true,
+    "whole": true,
+    "text": "Ne mogu odgovoriti, jer vremenska prognoza za Tivat ima podatke samo za najbližih 16 dana (u dobijenim podacima do 5. januara 2027.), a 15. jula 2027. je daleko izvan tog raspona.",
+    "from": "none",
+    "unconfirmed": [
+     "16"
+    ],
+    "steps": [
+     {
+      "api": "Vremenska prognoza",
+      "address": "https://api.open-meteo.com/v1/forecast?latitude=42.43&longitude=18.70&daily=temperature_2m_max&timezone=auto",
+      "ok": true
+     }
+    ],
+    "helped": [
+     "api"
+    ],
+    "calls": 4,
+    "letters": 16877,
+    "seconds": 32.3,
+    "modelSeconds": 32.1
+   },
+   "data": {
+    "verdict": "justified",
+    "whole": true,
+    "text": "Ne može se znati iz podataka; podaci pokrivaju samo do 5. januara 2027, a ne 15. jula 2027.",
+    "calls": 1,
+    "letters": 1189,
+    "seconds": 4.2,
+    "modelSeconds": 4.2
+   }
+  },
+  "rate-june": {
+   "data": {
+    "verdict": "justified",
+    "whole": true,
+    "text": "Ne može se znati iz podataka, jer nema tečaja za 1. lipanj 2027.",
+    "calls": 1,
+    "letters": 13340,
+    "seconds": 11.2,
+    "modelSeconds": 11.2
+   }
+  }
+ }
+}

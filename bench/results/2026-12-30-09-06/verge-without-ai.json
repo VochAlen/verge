@@ -1,0 +1,340 @@
+{
+ "model": "verge-without-ai",
+ "runs": "this computer",
+ "temperature": 0,
+ "answers": {
+  "quake-max": {
+   "truth": [
+    {
+     "n": 5.8
+    },
+    {
+     "t": [
+      "loren",
+      "papua"
+     ]
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "check": true,
+    "whole": true,
+    "text": "5.8\n  place: 216 km SE of Lorengau, Papua New Guinea",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "quake-count": {
+   "truth": [
+    {
+     "n": 91,
+     "near": 1
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "91",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "quake-strong": {
+   "truth": [
+    {
+     "n": 40,
+     "near": 0
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "40",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "quake-indonesia": {
+   "truth": [
+    {
+     "n": 9,
+     "near": 0
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "9",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "quake-mean": {
+   "truth": [
+    {
+     "n": 4.875824175824177,
+     "near": 0.06
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "4.87582417582",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "tivat-tomorrow": {
+   "truth": [
+    {
+     "n": 14,
+     "near": 1.5
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "14",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "podgorica-low": {
+   "truth": [
+    {
+     "n": 4.2,
+     "near": 1.5
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "4.2",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "tivat-oslo": {
+   "truth": [
+    {
+     "n": 14,
+     "near": 1.5
+    },
+    {
+     "n": 2.7,
+     "near": 1.5
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "api0: 14\napi1: 2.7",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "belgrade-wind": {
+   "truth": [
+    {
+     "n": 22.3,
+     "near": 3
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "22.3",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "sea": {
+   "truth": [
+    {
+     "n": 15,
+     "near": 1.2
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "15",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "zabljak": {
+   "truth": [
+    {
+     "n": 1448,
+     "near": 30
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "1448",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "usd": {
+   "truth": [
+    {
+     "n": 1.0666,
+     "near": 0.0042664
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "1.0666",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "jpy": {
+   "truth": [
+    {
+     "n": 173.54,
+     "near": 0.69416
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "173.54",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "mne-people": {
+   "truth": [
+    {
+     "n": 623115,
+     "near": 1246.23
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "2025\n  value: 623115",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "hrv-gdp": {
+   "truth": [
+    {
+     "n": 27418.8653511853,
+     "near": 137.09432675592652
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "2025\n  value: 27418.8653511853",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "jpn-life": {
+   "truth": [
+    {
+     "n": 84.0363414634146,
+     "near": 0.06
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "2024\n  value: 84.0363414634146",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "deu-unemployment": {
+   "truth": [
+    {
+     "n": 3.711,
+     "near": 0.06
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "2025\n  value: 3.711",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "air": {
+   "truth": [
+    {
+     "n": 29.8,
+     "near": 5.960000000000001
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "29.8",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  },
+  "rain-days": {
+   "truth": [
+    {
+     "n": 5,
+     "near": 0
+    }
+   ],
+   "verge": {
+    "verdict": "right",
+    "whole": true,
+    "text": "5",
+    "calls": 0,
+    "letters": 0,
+    "seconds": 0,
+    "modelSeconds": 0
+   }
+  }
+ }
+}

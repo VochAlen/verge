@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | **Yes** | It answers a GET request with JSON, without a key or with a fixed one: Bearer, a header, or in the address. |
-| **Only in part** | It sends one page at a time. Then an answer, also a count or a largest, covers **only what the address returned**, and Verge does not go on to the next page. Ask for a larger page, if the API allows it. |
+| **Only in part** | It sends one page at a time. Then an answer, also a count or a largest, covers **only what the address returned**, and Verge does not go on to the next page. It says so when the API shows it, but not every API does. Ask for a larger page, if the API allows it. |
 | **No** | Signing in through OAuth, tokens that renew themselves, GraphQL, XML, POST, or anything that writes. |
 
 This is on purpose: only GET, only JSON, only what the address returns. So nothing can be changed or deleted by mistake, and you can always see what an answer rests on.
@@ -151,6 +151,7 @@ It is data, not code. It says what to read and what to count:
    "where": "status = 'unpaid'",
    "table": "",
    "fields": ["status"],
+   "had": { "records": 30, "fitted": 20 },
    "seen": {
     "version": 1,
     "when": "2026-12-29T10:00:00.000Z",
@@ -163,7 +164,7 @@ It is data, not code. It says what to read and what to count:
 }
 ```
 
-`{month_start}` becomes the first day of the present month at every run. `seen` is how the data looked when the recipe was saved; the other fields are left out here. It holds no records and no answer, but it does hold the few values that keep repeating in a field, such as `paid` and `unpaid`. Look at them before you publish the file.
+`{month_start}` becomes the first day of the present month at every run. `had` is how many records there were and how many fitted, and `seen` is how the data looked when the recipe was saved; the other fields are left out here. It holds no records and no answer, but it does hold the few values that keep repeating in a field, such as `paid` and `unpaid`. Look at them before you publish the file.
 
 </details>
 
@@ -172,21 +173,25 @@ It is data, not code. It says what to read and what to count:
 | What changed | What `run` does | Exit code |
 |---|---|---|
 | A field that the recipe uses is gone or renamed | No number, only the reason | 1 |
-| Dates in the condition are written in another way | No number, only the reason | 1 |
-| A number now arrives as text, or text as a number | A number **and a warning** | 0 |
-| A new value in the condition, such as `open` instead of `unpaid` | A number **and a warning**, if at least 20 records were there when it was saved. With fewer there is **no warning** | 0 |
+| Something in the condition has another type, or dates are written in another way | No number, only the reason | 1 |
+| One value was to be read, and several records fit now | No number, only the reason | 1 |
+| Nothing fits, but the API says that it has more than it sent | No number, only the reason | 1 |
+| The value in the condition no longer exists, such as `open` instead of `unpaid` | `0` **and a warning** that names the values there are now | 0 |
+| The list used to have records, and is empty | `0` **and a warning** | 0 |
+| The API has more records than it sent, or exactly a round number came, such as 100 | The number **and a warning** that it may cover only one page | 0 |
+| Nothing fits, and the API does not say whether these are all | `0` or `none`, and a note that says so | 0 |
+| Numbers arrive as text | The number. How many were converted stands in `notices` | 0 |
 | A new field that the recipe does not use | The number, as before | 0 |
 | The API does not answer, or refuses | No number, only the reason | 2 |
 
-A renamed field looks like this:
+It looks like this:
 
 ```
-No result: the API has changed, and the recipe could be wrong.
-! status  gone
-Ask again to renew it: npx verge-lang save "How many orders are unpaid?" as unpaid
+0
+! No record has "unpaid" in status any more. There is now: "open", "paid".
 ```
 
-So a `0` where you never had one deserves a look. Warnings go to stderr, the number to stdout. In your app, `run` throws a `RecipeError` where there is no number, and puts the warnings in `warnings`.
+The number goes to stdout and everything else to stderr, so a script that reads the number gets nothing but the number. In your app, `run` throws a `RecipeError` where there is no number. Otherwise `notices` holds a list with a fixed `code` such as `VERGE-DATA-PARTIAL`, and `parts[0].completeness.status` is `complete`, `partial` or `unknown`. `unknown` is common, because most APIs do not say.
 
 ### 4. Send the answer as a link
 
@@ -199,7 +204,7 @@ Whoever opens the link sees the answer **of that moment**, not a copy of yours: 
 The whole recipe stands in the link, so there is no server behind it. It is data and not code: it can only read one address and count. Put the same figure on any page, always fresh:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.23.0/docs/verge.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.24.0/docs/verge.js"></script>
 <verge-answer link="https://vochalen.github.io/verge/#r=…" every="60"></verge-answer>
 ```
 
@@ -274,12 +279,14 @@ The address returned 92 earthquakes. The model, a free one, was shown the first 
 - **A link from a stranger** is data and not code. Each part of it is checked, `run` prints which host it reads, and it gets a key only if you connected that same address yourself.
 - **The local page** listens on `127.0.0.1` only. It refuses requests with another host name, which is what DNS rebinding needs, and those without its token.
 - An answer over 5 MB or slower than 20 seconds is cut off.
+- **A question ends.** At most 8 calls to the AI and 120 seconds (600 with a model on your own computer), and sooner if three turns bring nothing new. Then Verge says so, and does not go on spending.
+
+- **An OpenAPI description** may send requests to another server. With a key, Verge then asks you first, and sends nothing until you agree.
 
 **What it does not do yet**
 
 - **There is no SSRF protection for outgoing requests.** Verge reads the address that it is given, also `localhost` and your own network, because your own APIs are often there. `share` refuses to make a link to such an address, but **`run` does not refuse one that somebody else made**. It says where it reads, and does not wait for your consent.
 - **It does not protect outgoing requests from DNS rebinding:** a name that looks public may lead into your network.
-- **An OpenAPI description decides where the requests go,** also to another host, and the key goes there too. Use a key only with a description that you trust.
 
 So do not run links from strangers on a server, or on a machine that reaches things which others should not. On such a machine, let a firewall limit where Verge can go.
 

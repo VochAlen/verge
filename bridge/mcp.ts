@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { type Api, connect, get, hideKey, offersFor, resolvePath, shorten } from "./api.js";
-import { OPS, type Op, compute, readable } from "./compute.js";
+import { OPS, type Op, compute, find, readable } from "./compute.js";
 import { unknownNumbers, withoutNow } from "./run.js";
 import { fileFor, look } from "../cli-changed.js";
 import { RECIPES, writeRecipe } from "../cli-recipe.js";
@@ -14,6 +14,8 @@ import { notForOthers, toLink } from "./link.js";
 import { type Draft, build, show } from "./recipe.js";
 import { describe } from "../data/changed.js";
 import { warnings } from "./warn.js";
+import { tell } from "./notice.js";
+import { completeness } from "./whole.js";
 
 const MODERN = ["2026-07-28"];
 const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -79,8 +81,9 @@ export function createMcp(apis: () => Promise<Api[]> | Api[], version: string, f
       const data = readable(await get(api, address));
       const id = keep(data);
       const { text, cut } = shorten(data, 40_000);
-      const odd = warnings(data);
-      return hideKey(api, [`Data ${id} from ${address}${cut ? " (lists are shortened; use compute for all records)" : ""}`, ...(odd.length ? [`These records do not fit the others. Tell the user if they matter:\n${odd.map((o) => `- ${o}`).join("\n")}`] : []), text].join("\n\n"));
+      const odd = warnings(data), whole = (() => { try { const w = find(data, []); return completeness(data, w.table, w.records, address); } catch { return undefined; } })();
+      const all = !whole ? undefined : `Completeness: ${whole.status}. ${whole.status === "partial" ? `${tell({ code: "VERGE-DATA-PARTIAL", level: "warning", records: whole.records, total: whole.total })} Do not present a count or sum as the whole: read the rest, or say what it covers.` : whole.suspected ? tell({ code: "VERGE-DATA-SUSPECTED-PAGE", level: "warning", records: whole.records }) : whole.status === "complete" ? `These are all ${whole.records} records.` : "The API does not say whether these are all records."}`;
+      return hideKey(api, [`Data ${id} from ${address}${cut ? " (lists are shortened; use compute for all records)" : ""}`, ...(all ? [all] : []), ...(odd.length ? [`These records do not fit the others. Tell the user if they matter:\n${odd.map((o) => `- ${o}`).join("\n")}`] : []), text].join("\n\n"));
     }
     if (name === "compute") {
       if (!kept.has(String(args.data))) throw new Error(`There is no data ${String(args.data)}. Call call_api and use the id it gives.`);
@@ -91,7 +94,7 @@ export function createMcp(apis: () => Promise<Api[]> | Api[], version: string, f
       const { recipe, result } = await build(args.parts as Draft[], list, String(args.question ?? "").slice(0, 1000));
       const open = !notForOthers(recipe) && !list.some((a) => a.key && recipe.parts.some((p) => p.base === a.base));
       writeRecipe(String(args.name), recipe, folder ? join(folder, RECIPES) : RECIPES);
-      return `Saved in ${RECIPES}. The user can run it without AI: npx verge-lang run ${args.name}\nIt gives now:\n${show(result)}${open ? `\n\nA link that shows whoever opens it the present answer. It holds the question and the address; give it when the user wants to share:\n${toLink(recipe)}` : ""}`;
+      return `Saved in ${RECIPES}. The user can run it without AI: npx verge-lang run ${args.name}\nIt gives now:\n${show(result)}${result.notices.filter((n) => n.level !== "info").map((n) => `\n${n.code}: ${tell(n)}`).join("")}${open ? `\n\nA link that shows whoever opens it the present answer. It holds the question and the address; give it when the user wants to share:\n${toLink(recipe)}` : ""}`;
     }
     if (typeof args.answer !== "string" || !Array.isArray(args.data)) throw new Error("answer must be a text and data a list of ids");
     const gone = args.data.filter((d) => !kept.has(String(d)));
