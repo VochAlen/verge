@@ -21,8 +21,8 @@ export async function look(api: Pick<Api, "url" | "base" | "key">, { file = file
     if (before?.version !== 1 || !before.parts) throw new Error(`${file} was not written by verge changed`);
   }
   if (!before || accept) {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(now, null, 1) + "\n");
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    writeFileSync(file, JSON.stringify(now, null, 1) + "\n", { mode: 0o600 });
   }
   return { first: !before, since: before?.when ?? now.when, changes: before ? compare(before, now) : [] };
 }

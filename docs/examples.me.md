@@ -198,7 +198,7 @@ npx verge-lang share neplacene --lang me
 Na tvojoj stranici `<verge-answer>` ispiše broj kao običan tekst, pa izgleda kao tekst oko njega. `every` je u sekundama, najmanje 10. Kad se API ne može pročitati ili se promijenio, pokazuje „–“ a ne stari broj, i dobije atribut `failed`, koji možeš iskoristiti u CSS-u.
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.25.0/docs/verge.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/verge-lang@1.25.1/docs/verge.js"></script>
 <verge-answer link="https://vochalen.github.io/verge/#r=…" every="60"></verge-answer>
 ```
 

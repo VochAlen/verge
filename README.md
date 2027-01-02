@@ -59,7 +59,7 @@ This is on purpose: only GET, only JSON, only what the address returns. Nothing 
 ## How an answer comes about
 
 1. Verge reads in the words of the question what they say for sure: the source, the days, the conditions, and what has to be worked out. The AI says the rest, such as which town is meant.
-2. Verge requests the data, only below the address that you gave.
+2. Verge requests the data, only from the server that you gave.
 3. Verge counts, adds up or compares over all records that came. Where the words are not clear, the AI decides what to work out, and Verge still does the work.
 4. Each number of the answer has to stand in the data that it was made from, with its own unit. One that does not goes back to the AI. If it stays, you are warned, or you get no answer.
 5. You see the answer, the addresses, the data, and what Verge worked out.
@@ -276,7 +276,7 @@ So this does **not** show that Verge makes a model more accurate. It shows that 
 
 ## Security
 
-- **It only reads.** Every request is a GET, below the address that you connected. The model cannot send it anywhere else.
+- **It only reads.** Every request is a GET, to the server that you connected, and nowhere else. With an OpenAPI description, only below the address that it names; if that is another server, Verge asks first when you gave a key or when it lies in your own network. With a plain address, the model may read **other addresses of the same server** too, with the key you gave. So give a key that can read only what may be read.
 - **Keys** are never shown to the model, and never stand in a recipe or a link. They are in `~/.verge/settings.json` as plain text, readable only by you (Windows does not enforce that). A redirect never takes the key to another server, and an OpenAPI description that points to one needs your consent first.
 - **Every question ends:** at most 8 calls to the AI and 120 seconds (600 with a model on your own computer), and sooner if it gets no further.
 - **The local page** listens on `127.0.0.1` only, and refuses requests with another host name or without its token.

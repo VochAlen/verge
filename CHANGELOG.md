@@ -1,6 +1,17 @@
 # Changelog
 
 
+## 1.25.1
+
+Security only. Please update.
+
+- **The page for shared answers** built the command to copy from the whole address. An address made for it could carry a command of its own into the terminal of whoever pasted it. Now only the recipe itself is taken.
+- **Verge programs:** a value of type `any` led to `Function` through names that every object inherits (`constructor`), and so to any JavaScript. Only its own fields count now.
+- **Keys:** over MCP, a key that an API repeated in its refusal reached the model. It is hidden now, also in other spellings. More names of keys in a pasted address are known (`sk`, `x-api-key`, `client_secret` and others).
+- **Where requests go:** an OpenAPI description could send them into your own network when no key was given. Verge asks first now. `..%2F` is no way up any more, and a redirect stays in the part of the server that the key was given for.
+- Control characters in links and texts from APIs no longer reach the terminal, and what `verge changed` remembers can be read only by you.
+- The front page said that requests stay below the address that you connected. With a plain address they stay on its server, and the model may read other addresses there. That is said now.
+
 ## 1.25.0
 
 A small model on your own computer now reaches the data, Verge remembers the way to an answer, and links from others are safe to open. Measured with questions that nobody had seen before, it did **not** make a small model more accurate; [all results](bench/README.md#results-so-far). What it can do and what it cannot do yet stands on the front page.

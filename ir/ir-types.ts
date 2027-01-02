@@ -21,6 +21,8 @@ export interface IRMetadata {
   /** JS name of the global, for `global` and direct `call`. */
   globalName?: string;
   memberName?: string;
+  /** The value was never checked, so only its own fields count. */
+  loose?: boolean;
   /** Receiver of a built-in method: "Array", "Map" ... or "native" for plain JS methods. */
   receiver?: string;
   variantName?: string;

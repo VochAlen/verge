@@ -123,7 +123,11 @@ export function createMcp(apis: () => Promise<Api[]> | Api[], version: string, f
       case "tools/call": {
         if (!TOOLS.some((x) => x.name === params.name)) return fail(-32602, `Unknown tool: ${params.name}`);
         try { return done({ content: [{ type: "text", text: await run(params.name as string, params.arguments ?? {}) }], isError: false }); }
-        catch (e) { return done({ content: [{ type: "text", text: (e as Error).message }], isError: true }); }
+        catch (e) {
+          // An API may repeat the key in its refusal, and what is said here goes to the model.
+          const all = await Promise.resolve(apis()).catch((): Api[] => []);
+          return done({ content: [{ type: "text", text: all.reduce((text, a) => hideKey(a, text), (e as Error).message) }], isError: true });
+        }
       }
       default: return fail(-32601, `Method not found: ${method}`);
     }

@@ -354,7 +354,7 @@ export class IRBuilder {
     if (isGeneric(objT, "Result") && e.prop !== "ok") return this.emit(e.prop === "value" ? "result_value" : "result_error", type, [obj], e);
     // In JS the schema method is called `check`; runtime.ts explains why.
     const isSchema = this.checker.refs.get(e.object)?.kind === "schema";
-    return this.emit("member", type, [obj], e, { memberName: isSchema ? "check" : e.prop });
+    return this.emit("member", type, [obj], e, { memberName: isSchema ? "check" : e.prop, ...(isAny(objT) ? { loose: true } : {}) });
   }
 
   private emitCall(e: Expr<"call">, type: Type): IRValueId {

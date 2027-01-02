@@ -1,5 +1,5 @@
 import { describe } from "../../data/changed.js";
-import { type Recipe, RecipeError, type RunResult, hostsOf, shortName } from "../../bridge/play.js";
+import { type Recipe, RecipeError, type RunResult, hostsOf, packedIn, shortName } from "../../bridge/play.js";
 import { tell } from "../../bridge/notice.js";
 import { Blocked, live, open, plain } from "./answer.js";
 
@@ -10,7 +10,7 @@ const T = {
 };
 declare const EXAMPLE: string;
 let lang: "en" | "me" = "en";
-try { lang = (localStorage.getItem("lang") as "en" | "me" | null) ?? (/^(sr|hr|bs|cnr|sh|me)/i.test(navigator.language) ? "me" : "en"); } catch { /* storage may be off */ }
+try { const kept = localStorage.getItem("lang"); lang = kept === "en" || kept === "me" ? kept : (/^(sr|hr|bs|cnr|sh|me)/i.test(navigator.language) ? "me" : "en"); } catch { /* storage may be off */ }
 const main = document.querySelector("main")!, langButton = document.querySelector<HTMLButtonElement>("#lang")!;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const code = (text: string) => {
@@ -35,7 +35,8 @@ function draw(): void {
     return;
   }
   document.title = `${recipe.question} · Verge`;
-  const link = location.href;
+  // Only the recipe itself. Whatever else stands in the address would be pasted into a terminal.
+  const link = `${location.origin}${location.pathname.replace(/[^\w/.-]/g, "")}#r=${packedIn(location.hash)}`;
   const answer = el("div", { className: "answer" });
   answer.setAttribute("aria-live", "polite");
   if (busy && !result) answer.append(el("p", { className: "lead", textContent: t.busy }));

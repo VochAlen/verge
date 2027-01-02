@@ -4,7 +4,7 @@ import { Type } from "../types.js";
 import { runtimeSource } from "../runtime/runtime.js";
 
 /** What a runtime gives the interpreter. */
-export const RUNTIME_EXPORTS = "{ $Ok, $Err, $tag, $schema, $union, $eq, $idiv, $imod, $index, $value, $error, $methods }";
+export const RUNTIME_EXPORTS = "{ $Ok, $Err, $tag, $schema, $union, $eq, $idiv, $imod, $index, $value, $error, $methods, $get, $call }";
 
 /** An environment with a parent, so a lambda can read and change outer variables. */
 class Env {
@@ -107,7 +107,7 @@ export class IRInterpreter {
       case "gte": return a[0] >= a[1];
       case "array": return a;
       case "object": return Object.fromEntries(m.keys!.map((k, n) => [k, a[n]]));
-      case "member": return a[0][m.memberName!];
+      case "member": return m.loose ? this.rt.$get(a[0], m.memberName!) : a[0][m.memberName!];
       case "index": return this.rt.$index(a[0], a[1]);
       case "map_new": return new Map();
       case "result_ok": return this.rt.$Ok(a[0]);
@@ -119,7 +119,7 @@ export class IRInterpreter {
       case "option_is_none": return a[0] === null;
       case "union_check": return a[0]._tag === m.variantName;
       case "call": return m.globalName ? this.globals.get(m.globalName)(...a) : a[0](...a.slice(1));
-      case "call_method": return m.receiver === "native" ? a[0][m.memberName!](...a.slice(1)) : this.rt.$methods[m.receiver!][m.memberName!](...a);
+      case "call_method": return m.receiver === "native" ? this.rt.$call(a[0], m.memberName!, ...a.slice(1)) : this.rt.$methods[m.receiver!][m.memberName!](...a);
       case "lambda": return (...args: any[]) => this.run(m.lambda!, args, env);
       case "phi": throw new Error("phi is handled in run()");
     }

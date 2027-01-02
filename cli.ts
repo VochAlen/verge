@@ -14,6 +14,9 @@ import { TARGETS, type Target } from "./data/targets.js";
 import { formatSnippet } from "./diagnostics.js";
 import { IRInterpreter } from "./ir/ir-interpreter.js";
 
+// Questions in links and texts from APIs are written by others. In a terminal, control characters could move the cursor and show something else.
+for (const way of ["log", "error"] as const) { const say = console[way].bind(console); console[way] = (...x: unknown[]) => say(...x.map((v) => (typeof v === "string" ? v.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, (c) => (c === "\r" ? c : "")) : v))); }
+
 const POLL_MS = 200;
 let t = translator("en");
 

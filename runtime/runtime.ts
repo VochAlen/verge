@@ -14,6 +14,19 @@ const $isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 // Every object has names such as "constructor", so those count only when they are its own.
 const $own = (o, k) => (!(k in Object.prototype) || Object.hasOwn(o, k) ? o[k] : undefined);
 
+// A field of a value that nobody has checked. What it only inherits is no data: "constructor" leads to Function, and so to any code.
+const $get = (o, k) => {
+  if (o === null || o === undefined) throw new TypeError($T("Read a field of null: ") + k);
+  return $own(Object(o), k);
+};
+const $SAFE = ["toString", "toLocaleString", "valueOf", "hasOwnProperty"];
+const $call = (o, k, ...args) => {
+  if (o === null || o === undefined) throw new TypeError($T("Read a field of null: ") + k);
+  const f = $SAFE.includes(k) ? o[k] : $own(Object(o), k);
+  if (typeof f !== "function") throw new TypeError($T("There is no method: ") + k);
+  return f.apply(o, args);
+};
+
 // Validation collects all problems, so a form can mark every bad field.
 // A path is a list of { up, key }, so an array is built only when there is a problem.
 const $MAX_ISSUES = 100;

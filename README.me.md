@@ -59,7 +59,7 @@ To je namjerno: samo GET, samo JSON, samo ono što adresa vrati. Ništa se ne mo
 ## Kako nastaje odgovor
 
 1. Verge iz riječi pitanja pročita ono što one sigurno kažu: izvor, dane, uslove i šta treba izračunati. Ostalo kaže AI, na primjer na koje se mjesto misli.
-2. Verge zatraži podatke, i to samo ispod adrese koju si dao.
+2. Verge zatraži podatke, i to samo sa servera koji si dao.
 3. Verge broji, sabira ili poredi nad svim zapisima koji su stigli. Kad riječi nijesu jasne, AI odluči šta treba izračunati, a račun i tada radi Verge.
 4. Svaki broj iz odgovora mora stajati u podacima od kojih je odgovor napravljen, i to sa svojom jedinicom. Ako ne stoji, vraća se AI-ju. Ako i dalje ostane, dobiješ upozorenje, ili ne dobiješ odgovor.
 5. Vidiš odgovor, adrese, podatke i ono što je Verge izračunao.
@@ -276,7 +276,7 @@ Zato ovo **ne** pokazuje da Verge čini model tačnijim. Pokazuje da Verge tačn
 
 ## Bezbjednost
 
-- **Samo čita.** Svaki zahtjev je GET, ispod adrese koju si povezao. Model ga ne može poslati nigdje drugo.
+- **Samo čita.** Svaki zahtjev je GET, na server koji si povezao, i nigdje drugo. Uz OpenAPI opis, samo ispod adrese koju on navodi; ako je to drugi server, Verge prvo pita kad si dao ključ ili kad je taj server u tvojoj mreži. Uz običnu adresu, model može čitati i **druge adrese istog servera**, sa ključem koji si dao. Zato daj ključ koji može da čita samo ono što smije.
 - **Ključevi** se nikad ne pokazuju modelu i nikad nijesu u receptu ni u linku. Nalaze se u `~/.verge/settings.json`, kao običan tekst koji možeš čitati samo ti (Windows to ne sprovodi). Preusmjeravanje nikad ne nosi ključ na drugi server, a za OpenAPI opis koji vodi na drugi server prvo te pita.
 - **Svako pitanje ima kraj:** najviše 8 poziva AI-ju i 120 sekundi (600 ako model radi na tvom računaru), a i ranije ako ne napreduje.
 - **Lokalna stranica** sluša samo na `127.0.0.1` i odbija zahtjeve sa drugim imenom servera ili bez njenog tokena.

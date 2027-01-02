@@ -135,6 +135,8 @@ const me = {
   "Division by zero": "Dijeljenje nulom",
   "Read '.value' of an Err result": "Pristup '.value' na Err rezultatu",
   "Read '.error' of an Ok result": "Pristup '.error' na Ok rezultatu",
+  "Read a field of null: ": "Čitanje polja od null: ",
+  "There is no method: ": "Nema metode: ",
   "Index ": "Indeks ",
   " is outside an array of length ": " je izvan niza dužine ",
   [USAGE]: `Upotreba:

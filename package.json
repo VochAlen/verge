@@ -1,6 +1,6 @@
 {
   "name": "verge-lang",
-  "version": "1.25.0",
+  "version": "1.25.1",
   "description": "AI understands, Verge verifies: ask any JSON API in plain words, with any AI, even a small local one. Read-only. MCP server, library and local page.",
   "keywords": [
     "mcp",
@@ -72,7 +72,7 @@
     "typecheck": "tsc --noEmit",
     "share": "node apps/share/build.mjs",
     "build": "node -e \"import('node:fs').then((fs) => fs.rmSync('dist', { recursive: true, force: true }))\" && tsc && node -e \"import('node:fs').then((fs) => fs.chmodSync('dist/cli.js', 0o755))\"",
-    "test": "tsc && node --test dist/tests/compiler.test.js dist/tests/ai.test.js dist/tests/ask.test.js dist/tests/bridge.test.js dist/tests/settle.test.js dist/tests/memory.test.js dist/tests/names.test.js dist/tests/facts.test.js dist/tests/floor.test.js dist/tests/changed.test.js dist/tests/recipe.test.js dist/tests/link.test.js dist/tests/guard.test.js dist/tests/bench.test.js dist/tests/data.test.js dist/tests/fast.test.js dist/tests/targets.test.js",
+    "test": "tsc && node --test dist/tests/compiler.test.js dist/tests/ai.test.js dist/tests/ask.test.js dist/tests/bridge.test.js dist/tests/settle.test.js dist/tests/memory.test.js dist/tests/names.test.js dist/tests/facts.test.js dist/tests/floor.test.js dist/tests/security.test.js dist/tests/changed.test.js dist/tests/recipe.test.js dist/tests/link.test.js dist/tests/guard.test.js dist/tests/bench.test.js dist/tests/data.test.js dist/tests/fast.test.js dist/tests/targets.test.js",
     "prepublishOnly": "npm test && npm run build"
   },
   "devDependencies": {

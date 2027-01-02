@@ -119,7 +119,7 @@ export class JavaScriptBackend {
       case "array": return `[${a.join(", ")}]`;
       // A computed key, because `{ "__proto__": x }` would change the prototype.
       case "object": return `{ ${m.keys!.map((k, n) => `${k === "__proto__" ? `["__proto__"]` : str(k)}: ${a[n]}`).join(", ")} }`;
-      case "member": return `${a[0]}.${m.memberName}`;
+      case "member": return m.loose ? `$get(${a[0]}, ${str(m.memberName!)})` : `${a[0]}.${m.memberName}`;
       case "index": return `$index(${a.join(", ")})`;
       case "map_new": return "new Map()";
       case "result_ok": return `$Ok(${a[0]})`;
@@ -132,7 +132,7 @@ export class JavaScriptBackend {
       case "union_check": return `${a[0]}._tag === ${str(m.variantName!)}`;
       case "call": return m.globalName ? `${m.globalName}(${a.join(", ")})` : `${a[0]}(${a.slice(1).join(", ")})`;
       case "call_method":
-        return m.receiver === "native" ? `${a[0]}.${m.memberName}(${a.slice(1).join(", ")})` : `$methods.${m.receiver}.${m.memberName}(${a.join(", ")})`;
+        return m.receiver === "native" ? `$call(${[a[0], str(m.memberName!), ...a.slice(1)].join(", ")})` : `$methods.${m.receiver}.${m.memberName}(${a.join(", ")})`;
       case "phi":
         return a.map((x, n) => (n === a.length - 1 ? x : `$prev === ${index.get(m.phiBlocks![n])} ? ${x} : `)).join("");
       case "lambda": return `(${params(m.lambda!)}) => ${this.emitBody(m.lambda!, pad)}`;

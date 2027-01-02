@@ -2,7 +2,7 @@
 import { shapeOf } from "../data/rules.js";
 import { later } from "../data/later.js";
 import { tsShape } from "../data/targets.js";
-import { OwnNetwork } from "./address.js";
+import { OwnNetwork, isOwnHost, isPublicAddress } from "./address.js";
 import type { Fetch } from "./guard.js";
 
 export interface Api {
@@ -25,7 +25,7 @@ type Json = Record<string, any>;
 /** Reads an address once and finds out what the API offers. Throws an Error with a plain reason. */
 /** The description of an API sends requests, and with them the key, to a server that the person has not named. */
 export class OtherServer extends Error {
-  constructor(readonly server: string, from: string) { super(`The description at ${from} sends requests to another server, ${server}. Your key would go there too. If that is right, connect with trust: "${server}"`); }
+  constructor(readonly server: string, from: string) { super(`The description at ${from} sends requests to another server, ${server}. They would go there, with your key if there is one. If that is right, connect with trust: "${server}"`); }
 }
 
 /** `trust` names a server that the key may go to, when the description at `url` leads there. */
@@ -43,7 +43,8 @@ export async function connect({ name, url, key: given, about, trust }: NewApi & 
     if (!/^https?:$/.test(target.protocol) || target.username || target.password) throw new Error("the server in the description is not a web address that can be used");
     // The same host over https is a step up, not another place.
     const same = target.origin === address.origin || (target.hostname === address.hostname && target.protocol === "https:" && address.protocol === "http:");
-    if (api.key && !same && target.origin !== trust) throw new OtherServer(target.origin, address.origin);
+    // Without a key there is less to lose, but not nothing: a description must not open the own network of whoever reads it.
+    if (!same && target.origin !== trust && (api.key || (target.hostname !== address.hostname && await leadsInside(target.hostname)))) throw new OtherServer(target.origin, address.origin);
     api.base = target.href.replace(/\/$/, "");
     api.offers = operations(doc);
     api.about ??= [doc.info?.title, doc.info?.description].filter(Boolean).join(". ").replace(/\s+/g, " ").slice(0, 200) || undefined;
@@ -55,10 +56,18 @@ export async function connect({ name, url, key: given, about, trust }: NewApi & 
   return api;
 }
 
+async function leadsInside(host: string): Promise<boolean> {
+  if (isOwnHost(host)) return true;
+  // By a name that is made here, because the page for links is built from this file too, and a browser has no DNS.
+  const dns = "node:dns/promises", { lookup } = await import(dns) as typeof import("node:dns/promises");
+  const found = await lookup(host, { all: true }).catch(() => []);
+  return found.some((a) => !isPublicAddress(a.address));
+}
+
 /** Takes a key out of an address: pasted as a part of it, it is still a key, and the model must not see it. */
 export function locate(url: string, key?: Api["key"]): Pick<Api, "name" | "url" | "base" | "key"> {
   const address = new URL(url);
-  const pasted = key?.value ? undefined : [...address.searchParams.keys()].find((k) => /^(api[-_]?key|app_?id|key|token|access[-_]token)$/i.test(k));
+  const pasted = key?.value ? undefined : [...address.searchParams.keys()].sort((a, b) => Number(/id$/i.test(a)) - Number(/id$/i.test(b))).find((k) => /^(?:(?:x[-_])?api[-_]?(?:key|token)|app[-_]?(?:id|key)|(?:subscription|access|secret|auth|private)[-_]?key|key|token|(?:access|auth|id|session|bearer)[-_]?token|sk|secret|client[-_]?secret|session[-_]?id|password|passwd|pwd|signature|sig)$/i.test(k));
   if (pasted) key = { value: address.searchParams.get(pasted)!, as: "query", name: pasted };
   return { name: address.hostname, url: withoutKey(address, key).href, base: address.origin, ...(key?.value ? { key } : {}) };
 }
@@ -93,13 +102,17 @@ export function resolvePath(api: Api, path: string): string {
   const root = base.pathname.replace(/\/$/, "");
   const full = /^https?:\/\//i.test(path) ? new URL(path) : new URL(base.origin + (root && !path.startsWith(`${root}/`) ? root : "") + (path.startsWith("/") ? "" : "/") + path);
   if (full.origin !== base.origin || (root && full.pathname !== root && !full.pathname.startsWith(`${root}/`)) || full.username || full.password) throw new Error(`the address must be below ${api.base}`);
+  // "..%2F" is one name here, and a way up for a server that decodes it later.
+  let plain = full.pathname;
+  for (let i = 0; i < 3 && /%/.test(plain); i++) { try { plain = decodeURIComponent(plain); } catch { break; } }
+  if (plain.split(/[\/\\]/).some((part) => /^\.\.?(?:;.*)?$/.test(part))) throw new Error(`the address must be below ${api.base}`);
   full.hash = "";
   return full.href;
 }
 
 /** Only reads (GET), only from the API itself, and never sends its key anywhere else. */
 export async function get(api: Pick<Api, "base" | "key">, address: string, signal?: AbortSignal, read: Fetch = fetch): Promise<unknown> {
-  const origin = new URL(address).origin;
+  const origin = new URL(address).origin, root = new URL(api.base).pathname.replace(/\/$/, ""), below = (u: URL) => !root || u.pathname === root || u.pathname.startsWith(`${root}/`), inside = below(new URL(address));
   let url = new URL(address);
   const headers: Record<string, string> = { accept: "application/json", "user-agent": "verge" };
   const { key } = api;
@@ -113,6 +126,9 @@ export async function get(api: Pick<Api, "base" | "key">, address: string, signa
     if (response.status >= 300 && response.status < 400 && next) {
       url = new URL(next, url);
       if (url.origin !== origin) throw new Error(`it has moved to ${url.origin}; add that address instead`);
+      // The key was given for this part of the server.
+      if (api.key && inside && !below(url)) throw new Error("it leads to another part of the server; add that address instead");
+      if (url.username || url.password) throw new Error("it leads to an address with a password in it");
       if (hops === 3) throw new Error("it redirects in circles");
       continue;
     }
@@ -151,4 +167,4 @@ export function shorten(data: unknown, room = 8000): { text: string; cut: boolea
 }
 
 /** Some servers repeat the key in what they send. */
-export const hideKey = (api: Pick<Api, "key">, text: string): string => (api.key && api.key.value.length >= 6 ? text.replaceAll(api.key.value, "***") : text);
+export const hideKey = (api: Pick<Api, "key">, text: string): string => (api.key && api.key.value.length >= 6 ? [...new Set([api.key.value, encodeURIComponent(api.key.value), JSON.stringify(api.key.value).slice(1, -1)])].reduce((t, k) => t.replaceAll(k, "***"), text) : text);
