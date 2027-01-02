@@ -5,6 +5,8 @@ export { type Computed, type Op, type Question, compute } from "./compute.js";
 export { type AnswerOptions, type Reply, type Step, type Text, type Turn, answer } from "./run.js";
 export { type Keys, type PartResult, type Recipe, type Part, RecipeError, type RunOptions, type RunResult, type Saved, run, save, show } from "./recipe.js";
 export { fromLink, toLink } from "./link.js";
+export { OwnNetwork } from "./address.js";
+export { Memory } from "./memory.js";
 export { createMcp, serveMcp } from "./mcp.js";
 export { warnings } from "./warn.js";
 export { type Code, type Notice, tell } from "./notice.js";

@@ -15,6 +15,7 @@ import { warnings } from "../bridge/warn.js";
 import { tell } from "../bridge/notice.js";
 import { compute, readable } from "../bridge/compute.js";
 import { CATALOG } from "../bridge/catalog.js";
+import { countryCode, dayIn, planFor } from "../bridge/plan.js";
 import { PassThrough } from "node:stream";
 
 let api: Server, other: Server, at = "", away = "";
@@ -42,7 +43,9 @@ after(() => { api.close(); other.close(); });
 
 const call = (path: string, name = "weather") => JSON.stringify({ do: "call", api: name, path, text: null });
 const say = (text: string) => JSON.stringify({ do: "answer", api: null, path: null, text });
-const scripted = (...replies: string[]) => { const asked: Message[][] = []; const model: Model = async ({ messages }) => { asked.push(messages); return replies[asked.length - 1] ?? say("?"); }; return { model, asked }; };
+/** Where only a sentence is asked for, the same words come without the action around them. */
+const plainly = (reply: string, schema: unknown) => { const p = (schema as any)?.properties; if (!p?.answer) return reply; try { const r = JSON.parse(reply); return r.text === undefined ? reply : JSON.stringify({ answer: r.text, found: r.do !== "cannot" }); } catch { return reply; } };
+const scripted = (...replies: string[]) => { const asked: Message[][] = []; const model: Model = async ({ messages, schema }) => { asked.push(messages); return plainly(replies[asked.length - 1] ?? say("?"), schema); }; return { model, asked }; };
 const now = "Monday 28 December 2026";
 
 test("learns an API from one example, and from an OpenAPI description", async () => {
@@ -371,4 +374,114 @@ test("it knows when to stop: no way on, too many calls, too long, and a server t
   const stubborn = await answer(scripted(call("/v1/weather?city=Bar"), ...Array(5).fill(say("Biće 77 stepeni."))).model, [w], "Kakvo je vrijeme?", { now });
   assert.deepEqual([stubborn.text, stubborn.unconfirmed], ["Biće 77 stepeni.", ["77"]]);
   assert.equal(tell({ code: "VERGE-STOPPED", level: "error", why: "time", seconds: 120 }, "me"), "Verge je stao, jer ni poslije 120 s nema odgovora. Pitaj drugim riječima, ili uzmi jači model.");
+});
+
+/** The sources of the catalogue, with answers in the shape that the real ones send. */
+async function withCatalogue<T>(work: (apis: Api[], asked: string[]) => Promise<T>): Promise<T> {
+  const asked: string[] = [], real = globalThis.fetch, places: Record<string, [string, string, number, number]> = { Tivat: ["Montenegro", "ME", 42.43, 18.7], Oslo: ["Norway", "NO", 59.91, 10.75], Paris: ["United States", "US", 33.66, -95.55] };
+  globalThis.fetch = (async (input: unknown) => {
+    const u = new URL(String(input)), json = (x: unknown) => new Response(JSON.stringify(x));
+    if (u.hostname === "127.0.0.1") return real(u);
+    asked.push(u.pathname + u.search);
+    if (u.host.startsWith("geocoding")) { const p = places[u.searchParams.get("name")!]; return json(p ? { results: [{ name: u.searchParams.get("name"), country: p[0], country_code: p[1], latitude: p[2], longitude: p[3], elevation: 10 }, ...(p[1] === "US" ? [{ name: "Paris", country: "France", country_code: "FR", latitude: 48.85, longitude: 2.35 }] : [])] } : {}); }
+    if (u.host.startsWith("api.open-meteo")) return json({ latitude: Number(u.searchParams.get("latitude")), daily: { time: [1, 2, 3, 4, 5, 6, 7].map((d) => `2027-01-0${d}`), temperature_2m_max: [14.6, 14.4, 15.1, 10.5, 9.9, 11.5, 11.9], precipitation_sum: [13.5, 16.6, 29.6, 20.9, 0.4, 0, 0] } });
+    if (u.host.startsWith("api.frankfurter")) return json([["CHF", 0.93], ["RSD", 117.2], ["USD", 1.0605]].map(([quote, rate]) => ({ date: u.searchParams.get("date") ?? "2027-01-02", base: "EUR", quote, rate })));
+    if (u.host.startsWith("api.worldbank")) return json([{ total: 66 }, [2026, 2025, 2024].map((y) => ({ country: u.pathname.split("/")[3], date: String(y), value: y === 2026 ? null : 600_000 + y }))]);
+    if (u.host.startsWith("earthquake")) return json({ features: [4.6, 5.1, 6].map((mag) => ({ properties: { mag, place: `place of ${mag}`, time: Date.parse("2026-12-31T02:17Z") } })) });
+    return json({ items: [] });
+  }) as typeof fetch;
+  try { return await work(await Promise.all(CATALOG.map((c) => connect({ name: c.name.en, url: c.url, about: c.about }))), asked); } finally { globalThis.fetch = real; }
+}
+const newYear = "Fri Jan 01 2027 10:46:34 GMT+0100";
+
+test("what a small model really sent: 'look' with a whole request is a request, and a name is chosen from a list", async () => {
+  await withCatalogue(async (apis, asked) => {
+    // Word for word from LFM3 1.7B on 1 January 2027. Verge 1.24.0 answered each with a description, three times, and gave up.
+    const look = '{"do":"look","api":"earthquakes","path":"/earthquakes/feed/v1.0/summary/4.5_week.geojson","op":null,"field":null,"where":null,"text":"?"}';
+    const direct = scripted(look, say("The strongest was 6."));
+    const d = await answer(direct.model, apis.slice(0, 6), "What shook the ground?", { now: newYear });
+    assert.deepEqual([d.text, d.unconfirmed, d.steps.map((s) => s.ok)], ["The strongest was 6.", [], [true]]);
+    let first: any;
+    await answer(async ({ schema }) => { first ??= schema; return say("Not known."); }, apis.slice(0, 6), "What shook the ground?", { now: newYear });
+    assert.deepEqual([first.properties.do.enum, first.properties.api.anyOf[0].enum], [["call", "compute", "answer", "cannot"], apis.slice(0, 6).map((a) => a.name)]);
+  });
+  // The pattern of an example is not a request. It is asked for a real one, and then nothing else is allowed.
+  const w = await connect({ name: "weather", url: `${at}/v1/weather?city=Tivat` });
+  for (const nothing of ["/path?with=parameters", "?", "", null]) {
+    const allowed: unknown[] = [], got = scripted(JSON.stringify({ do: "look", api: "weather", path: nothing }), JSON.stringify({ do: "call", api: "weather", path: "?city=Bar" }), say("12,3"));
+    const r = await answer(async (m) => { allowed.push((m.schema as any).properties.do.enum); return got.model(m); }, [w], "Kakvo je vrijeme?", { now });
+    assert.deepEqual([r.text, allowed[1], new URL(r.steps[0].address).search], ["12,3", ["call"], "?city=Bar"], String(nothing));
+  }
+  assert.ok(!instructions([w], "?", now).includes("/path?with"), "small models copy a pattern as it stands");
+});
+
+test("where the words are clear, Verge finds the way: places, countries, currencies and days", async () => {
+  await withCatalogue(async (apis, asked) => {
+    const run = async (question: string, places: string[], ...replies: string[]) => {
+      asked.length = 0;
+      const sent: Message[][] = []; let n = 0;
+      const r = await answer(async ({ messages, schema }) => { sent.push(messages); const p = (schema as any).properties; return p.places ? JSON.stringify({ places }) : plainly(replies[n++] ?? say("?"), schema); }, apis, question, { now: newYear });
+      return { r, sent, asked: [...asked], last: sent.at(-1)!.at(-1)!.content };
+    };
+    const tomorrow = await run("What will the highest temperature in Tivat be tomorrow?", ["Tivat, Montenegro"], say("14.4 °C"));
+    assert.deepEqual([tomorrow.r.text, tomorrow.sent.length, tomorrow.asked.length], ["14.4 °C", 2, 2]);
+    assert.match(tomorrow.asked[1], /latitude=42\.43&longitude=18\.7&/);
+    // Only the day that the question is about is shown, and no menu of actions: LFM3 1.7B had the whole week, and asked back which day is tomorrow.
+    assert.match(tomorrow.last, /tomorrow is 2027-01-02\.[\s\S]*For Tivat, Montenegro, from Weather forecast:\n<<<\n\{"record":\{"time":"2027-01-02","temperature_2m_max":14\.4,"precipitation_sum":16\.6\}\}\n>>>/);
+    assert.ok(tomorrow.last.length < 1000 && !tomorrow.last.includes("compute"));
+    const two = await run("Gdje će sjutra biti toplije, u Tivtu ili Oslu, i kolika je temperatura?", ["Tivat", "Oslo"], say("U Tivtu, 14,4."));
+    assert.deepEqual(two.asked.filter((a) => a.startsWith("/v1/forecast")).map((a) => new URL(a, "http://x").searchParams.get("latitude")), ["42.43", "59.91"]);
+    // Two places, and a question about which of them: Verge works out each, and says which is first. The values that were asked for stand there too.
+    const best = await run("Compare the next seven days in Tivat and Oslo. Return the daily maximum temperature for each city. Which city has the highest average maximum temperature?", ["Tivat", "Oslo"], say("Both are 12.56."));
+    assert.match(best.last, /- Tivat, Montenegro: the average of temperature_2m_max, over all 7 records: 12\.56\n- Oslo, Norway: the average of[^\n]*12\.56\n- So the most: Tivat, Montenegro and Oslo, Norway, with 12\.56[\s\S]*The values themselves[\s\S]*For Oslo, Norway: \{/);
+    // There are many towns called Paris.
+    assert.match((await run("Will it rain in Paris, France?", ["Paris, France"], say("13.5"))).asked[1], /latitude=48\.85/);
+    const people = await run("Koliko stanovnika ima Crna Gora?", ["Montenegro"], say("602025"));
+    assert.deepEqual([people.r.text, people.r.unconfirmed], ["602025", []]);
+    assert.match(people.asked[0], /country\/ME\/indicator\/SP\.POP\.TOTL/);
+    assert.match(people.last, /"date":"2025","value":602025/); // the newest year has no figure yet
+    const usd = await run("Koliko dolara vrijedi 1 euro?", [], say("1,0605"));
+    assert.deepEqual([usd.asked, usd.sent.length, usd.r.text], [["/v2/rates?base=EUR"], 1, "1,0605"]);
+    assert.ok(usd.last.includes('"quote":"USD"') && !usd.last.includes("CHF"));
+    assert.match((await run("How many dollars was 1 euro on 3 March 2020?", [], say("1.0605"))).asked[0], /date=2020-03-03/);
+    // Nobody knows the rate of a day to come, and a small model does not notice.
+    for (const q of ["How many US dollars will 1 euro be on 1 June next year?", "Koliko će dolara vrijediti euro 1. juna sljedeće godine?"]) assert.match((await run(q, [], say("It cannot be known."))).last, /about 2028-06-01\. This data ends on 2027-01-02, so it does not hold the answer/, q);
+    assert.ok(!usd.last.includes("do not hold"));
+    // Counted by Verge although the list is short.
+    const rain = await run("On how many days is more than 1 mm of rain forecast for Tivat?", ["Tivat"], '{"field":"precipitation_sum"}', say("On 4 days."));
+    assert.deepEqual([rain.r.text, rain.r.steps.at(-1)!.computed, JSON.parse(rain.r.steps.at(-1)!.result).result], ["On 4 days.", true, 4]);
+    // No place in the question, or one that is not found: the model goes on as before.
+    for (const places of [[], ["Nigdjezemska"]]) assert.equal((await run("Hoće li sjutra padati kiša?", places, say("Ne znam."))).asked.some((a) => a.startsWith("/v1/forecast")), false);
+  });
+});
+
+test("coordinates and days that come from nowhere are not sent", async () => {
+  await withCatalogue(async (apis, asked) => {
+    const ask = async (question: string, ...replies: string[]) => { asked.length = 0; const s = scripted(...replies); const r = await answer(s.model, apis.slice(0, 6), question, { now: newYear, history: [{ question: "Zdravo", answer: "Zdravo" }] }); return { r, s, asked: [...asked] }; };
+    // 42.73, 17.39 is what LFM3 1.7B believed to be Tivat. It lies in Croatia.
+    const wrong = call("/v1/forecast?latitude=42.7358&longitude=17.39&daily=temperature_2m_max&timezone=auto", "Weather forecast");
+    const found = call("/v1/search?name=Tivat&count=3&language=en&format=json", "Places"), right = wrong.replace("42.7358", "42.43").replace("17.39", "18.7");
+    const t = await ask("A u Tivtu?", wrong, found, right, say("14,4"));
+    assert.deepEqual([t.r.text, t.asked.length], ["14,4", 2]);
+    assert.match(t.s.asked[1].at(-1)!.content, /^Not sent: these coordinates do not come from a source/);
+    const old = await ask("A koliko je danas dolar?", call("/v2/rates?base=EUR&date=2026-01-15", "Exchange rates"), call("/v2/rates?base=EUR", "Exchange rates"), say("1,0605"));
+    assert.deepEqual([old.r.text, old.asked], ["1,0605", ["/v2/rates?base=EUR"]]);
+  });
+});
+
+test("days, countries, and where there is no plan", () => {
+  for (const [q, d] of [["on 15 July next year", "2028-07-15"], ["1. juna 2027", "2027-06-01"], ["July 4, 2026", "2026-07-04"], ["2026-02-03", "2026-02-03"], ["31 June 2027", undefined], ["15 July", undefined], ["tomorrow", undefined], ["3. marta ove godine", "2027-03-03"]] as const) assert.equal(dayIn(q, "2027-01-01"), d, q);
+  for (const [n, c] of [["Montenegro", "ME"], ["Crna Gora", "ME"], ["Hrvatska", "HR"], ["Njemačka", "DE"], ["Germany", "DE"], ["USA", "US"], ["Japan", "JP"], ["Narnia", undefined], ["Serbia", "RS"], ["United Kingdom", "GB"]] as const) assert.equal(countryCode(n), c, n);
+  const plan = (id: string, q: string) => { const c = CATALOG.find((x) => x.id === id)!; return planFor({ name: id, url: c.url, base: new URL(c.url).origin, offers: [] }, q, "2027-01-01"); };
+  // Where it is not clear, nothing is assumed.
+  for (const [id, q] of [["currency", "How many dollars is 1 pound?"], ["currency", "How many dollars and francs is 1 euro?"], ["currency", "Koliko je dolara vrijedio euro prošle godine?"], ["countries", "Kolika je inflacija i nezaposlenost u Srbiji?"], ["weather", "Koliko je kiše palo prošle sedmice u Baru?"], ["earthquakes", "Koliko je zemljotresa bilo prošle godine?"], ["npm", "Which npm packages check data?"]]) assert.equal(plan(id, q), undefined, `${id}: ${q}`);
+  // Each asks for other days, and gets exactly those. Counted over the seven that come without asking, "the next 3 days" would be wrong.
+  const at = { name: "Tivat", latitude: 42.43, longitude: 18.7 }, query = (q: string) => Object.fromEntries(new URL(plan("weather", q)!.path(at), "http://x").searchParams);
+  assert.deepEqual([query("Kolika je temperatura u Tivtu?").current?.split(",")[0], query("Kolika je temperatura u Tivtu?").daily], ["temperature_2m", undefined]);
+  assert.deepEqual([query("What was the average temperature in Zagreb yesterday?").past_days, query("What was the average temperature in Zagreb yesterday?").daily.includes("temperature_2m_mean")], ["1", true]);
+  for (const [q, past, next] of [["Koliko je kiše palo prekjuče?", "2", "1"], ["How much rain fell in the past 7 days?", "7", "0"], ["How much rain falls in the next 3 days?", undefined, "3"], ["Hoće li sjutra padati kiša?", undefined, undefined], ["Will it rain in the next 10 days?", undefined, "10"], ["rain on 25 December 2026", "7", "1"]] as const) assert.deepEqual([query(q).past_days, query(q).forecast_days, query(q).current], [past, next, undefined], q);
+  assert.match(plan("countries", "What is the GDP of Italy in 2024?")!.path({ name: "Italy", code: "IT" }), /IT\/indicator\/NY\.GDP\.MKTP\.CD/);
+  assert.match(plan("countries", "What is the GDP per capita of Italy?")!.path({ name: "Italy", code: "IT" }), /NY\.GDP\.PCAP\.CD/);
+  assert.match(plan("earthquakes", "Koliko je zemljotresa bilo danas?")!.path(), /4\.5_day/);
+  assert.match(plan("countries", "How did the population of Italy change since 2000?")!.path({ name: "Italy", code: "IT" }), /\/IT\/.*per_page=70/);
 });

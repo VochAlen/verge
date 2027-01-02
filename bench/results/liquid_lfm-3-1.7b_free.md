@@ -1,11 +1,11 @@
 # liquid/lfm-3-1.7b:free
 
-Round of 2026-12-31T05:53Z, Verge 1.23.0, questions in "en", model on openrouter.ai, temperature 0.
+Round of 2027-01-01T09:46Z, Verge 1.24.0, questions in "en", model on openrouter.ai, temperature 0.
 
-| Way | Questions | Right | Partly | Wrong | Rightly "cannot know" | Gave up, though it could | Seconds, median | Calls | Letters |
-|---|---|---|---|---|---|---|---|---|---|
-| data | 1 | 1 | 0 | 0 | 0 | 0 | 16.9 | 1 | 24,768 |
-| verge | 1 | 0 | 0 | 0 | 0 | 1 | 486.5 | 13 | 1,726,166 |
+| Way | Questions | Right | Partly | Wrong | Rightly "cannot know" | Gave up, though it could | Seconds, median | Calls | Letters | Tokens read | written |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| data | 1 | 1 | 0 | 0 | 0 | 0 | 25.7 | 1 | 24,768 | 9,063 | 5,148 |
+| verge | 1 | 0 | 0 | 0 | 0 | 1 | 23.2 | 3 | 15,845 | 2,987 | 2,741 |
 
 ## Three abilities
 
@@ -49,10 +49,10 @@ To be read by a person, the program is not sure: quake-max/data
 
 Right: 6 + boyol/indon/anton/argen
 
-- **data**, right (?), 16.9 s: 6.0 magnitude, 144 km S of Boyolangu, Indonesia
-- **verge**, gave-up, 486.5 s: 
+- **data**, right (?), 25.7 s: 6.0 magnitude, 144 km S of Boyolangu, Indonesia
+- **verge**, gave-up, 23.2 s: 
 
 ### quake-strong: How many earthquakes of magnitude 5 or more were there in the world in the past 7 days?
 
-Right: 38
+Right: 33
 

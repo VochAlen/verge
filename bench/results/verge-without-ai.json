@@ -24,21 +24,21 @@
     "text": "6\n  place: 144 km S of Boyolangu, Indonesia\n  place: 50 km WNW of San Antonio de los Cobres, Argentina",
     "calls": 0,
     "letters": 0,
-    "seconds": 0,
+    "seconds": 0.1,
     "modelSeconds": 0
    }
   },
   "quake-count": {
    "truth": [
     {
-     "n": 86,
+     "n": 79,
      "near": 1
     }
    ],
    "verge": {
     "verdict": "right",
     "whole": true,
-    "text": "86",
+    "text": "79",
     "calls": 0,
     "letters": 0,
     "seconds": 0,
@@ -48,14 +48,14 @@
   "quake-strong": {
    "truth": [
     {
-     "n": 38,
+     "n": 33,
      "near": 0
     }
    ],
    "verge": {
     "verdict": "right",
     "whole": true,
-    "text": "38",
+    "text": "33",
     "calls": 0,
     "letters": 0,
     "seconds": 0,
@@ -65,14 +65,14 @@
   "quake-indonesia": {
    "truth": [
     {
-     "n": 8,
+     "n": 9,
      "near": 0
     }
    ],
    "verge": {
     "verdict": "right",
     "whole": true,
-    "text": "8",
+    "text": "9",
     "calls": 0,
     "letters": 0,
     "seconds": 0,
@@ -82,14 +82,14 @@
   "quake-mean": {
    "truth": [
     {
-     "n": 4.902325581395351,
+     "n": 4.89367088607595,
      "near": 0.06
     }
    ],
    "verge": {
     "verdict": "right",
     "whole": true,
-    "text": "4.9023255814",
+    "text": "4.89367088608",
     "calls": 0,
     "letters": 0,
     "seconds": 0,
@@ -99,14 +99,14 @@
   "tivat-tomorrow": {
    "truth": [
     {
-     "n": 14.7,
+     "n": 14.4,
      "near": 1.5
     }
    ],
    "verge": {
     "verdict": "right",
     "whole": true,
-    "text": "14.7",
+    "text": "14.4",
     "calls": 0,
     "letters": 0,
     "seconds": 0,
@@ -116,14 +116,14 @@
   "podgorica-low": {
    "truth": [
     {
-     "n": 5.6,
+     "n": 6.8,
      "near": 1.5
     }
    ],
    "verge": {
     "verdict": "right",
     "whole": true,
-    "text": "5.6",
+    "text": "6.8",
     "calls": 0,
     "letters": 0,
     "seconds": 0,
@@ -133,18 +133,18 @@
   "tivat-oslo": {
    "truth": [
     {
-     "n": 14.7,
+     "n": 14.4,
      "near": 1.5
     },
     {
-     "n": 1.8,
+     "n": 1.4,
      "near": 1.5
     }
    ],
    "verge": {
     "verdict": "right",
     "whole": true,
-    "text": "api0: 14.7\napi1: 1.8",
+    "text": "api0: 14.4\napi1: 1.4",
     "calls": 0,
     "letters": 0,
     "seconds": 0,
@@ -171,14 +171,14 @@
   "sea": {
    "truth": [
     {
-     "n": 15.2,
+     "n": 15.4,
      "near": 1.2
     }
    ],
    "verge": {
     "verdict": "right",
     "whole": true,
-    "text": "15.2",
+    "text": "15.4",
     "calls": 0,
     "letters": 0,
     "seconds": 0,
@@ -205,14 +205,14 @@
   "usd": {
    "truth": [
     {
-     "n": 1.0637,
-     "near": 0.0042548
+     "n": 1.0605,
+     "near": 0.004242
     }
    ],
    "verge": {
     "verdict": "right",
     "whole": true,
-    "text": "1.0637",
+    "text": "1.0605",
     "calls": 0,
     "letters": 0,
     "seconds": 0,
@@ -222,14 +222,14 @@
   "jpy": {
    "truth": [
     {
-     "n": 173.02,
-     "near": 0.69208
+     "n": 172.45,
+     "near": 0.6898
     }
    ],
    "verge": {
     "verdict": "right",
     "whole": true,
-    "text": "173.02",
+    "text": "172.45",
     "calls": 0,
     "letters": 0,
     "seconds": 0,
@@ -307,14 +307,14 @@
   "air": {
    "truth": [
     {
-     "n": 21.6,
-     "near": 4.32
+     "n": 12.9,
+     "near": 3
     }
    ],
    "verge": {
     "verdict": "right",
     "whole": true,
-    "text": "21.6",
+    "text": "12.9",
     "calls": 0,
     "letters": 0,
     "seconds": 0,
@@ -324,14 +324,14 @@
   "rain-days": {
    "truth": [
     {
-     "n": 5,
+     "n": 4,
      "near": 0
     }
    ],
    "verge": {
     "verdict": "right",
     "whole": true,
-    "text": "5",
+    "text": "4",
     "calls": 0,
     "letters": 0,
     "seconds": 0,

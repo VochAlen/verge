@@ -17,21 +17,30 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { interpret } from "./interpret.mjs";
 import * as first from "./questions.mjs";
 import * as second from "./questions2.mjs";
+import * as third from "./questions3.mjs";
+import * as fourth from "./questions4.mjs";
+import * as fifth from "./questions5.mjs";
 import { FIXTURES } from "./fixtures2.mjs";
 
 const here = new URL(".", import.meta.url), dist = new URL("../dist/", here);
 const fail = (message) => { console.error(message); process.exit(2); };
 if (!existsSync(new URL("bridge/index.js", dist))) fail("Build Verge first: npm run build");
 const load = (name) => import(new URL(name, dist).href);
-const [{ answer, connect, run, show }, { build }, { readSettings }, { CATALOG }, { ollama, openai }] = await Promise.all(["bridge/index.js", "bridge/recipe.js", "bridge/settings.js", "bridge/catalog.js", "ai.js"].map(load));
+const [{ answer, connect, run, show }, { build }, { readSettings }, { CATALOG }, { ollama, openai }, { isSmall }] = await Promise.all(["bridge/index.js", "bridge/recipe.js", "bridge/settings.js", "bridge/catalog.js", "ai.js", "bridge/model.js"].map(load));
 
 const WAYS = ["alone", "data", "verge"], ROOM = 24_000;
 const args = process.argv.slice(2), has = (name) => args.includes(name);
 const option = (name) => { const i = args.indexOf(name); return i === -1 ? undefined : args[i + 1]; };
-const two = option("--set") === "2", { judge, truthOf } = two ? second : first;
+/** `two` is true for the sets that somebody else wrote: they share their sources and the fixed data. */
+const set = option("--set") ?? "1", mine = { 1: first, 2: second, 3: third, 4: fourth, 5: fifth }[set];
+if (!mine) fail("There are the sets 1 to 5.");
+const two = set !== "1", { judge, truthOf } = mine;
 if (has("--help")) { console.log(`node bench/answers.mjs [--short] [--model name] [--ollama] [--lang en|me] [--ways data,verge,alone] [--only id,id]
   --short    10 questions instead of ${first.QUESTIONS.length}
   --set 2    the ten questions of the second set
+  --set 3    the 24 questions of the third set, which Verge was not made to fit
+  --set 4    20 new questions in two languages, for version 1.25.0
+  --set 5    20 more, harder ones: rates, medians, tables
   --no-ai    Verge alone, with recipes that a person wrote; takes no calls to a model
   --report   only show what there is so far
   --new      begin a new round; the old one is kept under its date
@@ -41,14 +50,16 @@ const saved = readSettings().ai;
 const ai = has("--no-ai") ? { kind: "none", url: "http://nobody", model: "verge-without-ai" } : option("--model") ? (saved?.kind === "openai" && !has("--ollama") ? { ...saved, model: option("--model") } : { kind: "ollama", url: "http://localhost:11434", model: option("--model") }) : saved;
 if (!ai) fail("Connect an AI first, with verge start, or name an Ollama model: --model qwen3.5:2b --ollama");
 const ways = has("--no-ai") ? ["verge"] : (option("--ways")?.split(",") ?? ["data", "verge"]).filter((w) => WAYS.includes(w));
+/** As on the page: a small model gets the data, and no menu of actions. */
+const small = ai.kind !== "none" && await isSmall(ai);
 const only = option("--only")?.split(",");
 
 // --- The round ---------------------------------------------------------------
 
 const today = () => new Date().toLocaleDateString("sv");
-const codeOf = () => { const h = createHash("sha256"); for (const f of [new URL(two ? "questions2.mjs" : "questions.mjs", here), ...(two ? [new URL("questions.mjs", here), new URL("fixtures2.mjs", here)] : []), new URL("interpret.mjs", here), new URL("answers.mjs", here), new URL("ai.js", dist), ...["bridge/", "data/"].flatMap((d) => readdirSync(new URL(d, dist)).filter((x) => x.endsWith(".js")).sort().map((x) => new URL(d + x, dist)))]) h.update(readFileSync(f)); return h.digest("hex").slice(0, 16); };
+const codeOf = () => { const h = createHash("sha256"); for (const f of [new URL(two ? `questions${set}.mjs` : "questions.mjs", here), ...(set === "3" || set === "4" || set === "5" ? [new URL("questions2.mjs", here)] : []), ...(two ? [new URL("questions.mjs", here), new URL("fixtures2.mjs", here)] : []), new URL("interpret.mjs", here), new URL("answers.mjs", here), new URL("ai.js", dist), ...["bridge/", "data/"].flatMap((d) => readdirSync(new URL(d, dist)).filter((x) => x.endsWith(".js")).sort().map((x) => new URL(d + x, dist)))]) h.update(readFileSync(f)); return h.digest("hex").slice(0, 16); };
 const version = JSON.parse(readFileSync(new URL("../package.json", here), "utf8")).version;
-const folder = new URL(two ? "results-2/" : "results/", here), roundFile = new URL("round.json", folder);
+const folder = new URL(two ? `results-${set}/` : "results/", here), roundFile = new URL("round.json", folder);
 mkdirSync(folder, { recursive: true });
 const read = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined);
 const write = (file, value) => writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value, null, 1) + "\n");
@@ -65,7 +76,7 @@ if (!round) { round = { started: new Date().toISOString(), day: today(), now: ne
 if (round.code !== codeOf() && !has("--report")) fail(`The questions or the code have changed since this round began (Verge ${round.version}). Results would not be comparable. Begin a new one with --new.`);
 if (option("--lang") && option("--lang") !== round.lang) fail(`This round is in "${round.lang}". Begin a new one with --new.`);
 const { lang } = round;
-const QUESTIONS = two ? second.questionsAt(round.started) : first.QUESTIONS;
+const QUESTIONS = two ? mine.questionsAt(round.started) : first.QUESTIONS;
 
 const file = new URL(`${ai.model.replace(/[^\w.-]+/g, "_")}.json`, folder);
 const digest = ai.kind === "ollama" && !has("--report") ? await fetch(`${ai.url.replace(/\/$/, "")}/api/tags`).then((r) => r.json()).then((t) => t.models?.find((m) => m.name === ai.model)?.digest?.slice(0, 12)).catch(() => undefined) : undefined;
@@ -201,10 +212,19 @@ const model = async (request) => {
   if (/^The answer is known\./.test(last)) helped.add("answer");
   calls++; letters += request.messages.reduce((n, m) => n + m.content.length, 0);
   const start = performance.now();
-  try { const text = await inner(request); letters += text.length; return text; } finally { thinking += performance.now() - start; }
+  try { const text = await inner(request); letters += text.length; raw.push(text.trim().slice(0, 600)); return text; } finally { thinking += performance.now() - start; }
 };
+/** What the model sent, word for word. Without it nobody can see later why a question failed. */
+const raw = [];
 const SCHEMA = { type: "object", properties: { answer: { type: "string" } }, required: ["answer"], additionalProperties: false };
-const plainly = async (content) => { const raw = await model({ messages: [{ role: "user", content }], schema: SCHEMA }); try { return String(JSON.parse(raw.replace(/^```(?:json)?|```$/g, "").trim()).answer ?? raw); } catch { return raw; } };
+/** As long as Verge may take. A small model can go on writing for ever, and then it has given no answer. */
+const LIMIT = (ai.kind === "ollama" ? 600 : 120) * 1000;
+const plainly = async (content) => {
+  const signal = AbortSignal.timeout(LIMIT);
+  let raw;
+  try { raw = await model({ messages: [{ role: "user", content }], schema: SCHEMA, signal }); } catch (e) { if (signal.aborted) return ""; throw e; }
+  try { return String(JSON.parse(raw.replace(/^```(?:json)?|```$/g, "").trim()).answer ?? raw); } catch { return raw; }
+};
 const RULES = `- Give the figures that the question asks for, with their units, and check them before you answer.\n- Do not guess. If it cannot be known, say so.\n- Answer in the language of the question, short and in plain words.`;
 /** The control is told the same about an API as Verge is. */
 const noteOn = (url) => { const s = second.SOURCES.find((x) => new URL(x.url).host === new URL(url).host); return s ? ` (${s.about})` : ""; };
@@ -230,8 +250,8 @@ const ask = {
       // Written to a file and read again, as it would be.
       return { whole: true, text: show(await run(JSON.parse(JSON.stringify(recipe)), { now })) };
     }
-    const r = await answer(model, apis, q[lang], { lang, now: round.now, seconds: ai.kind === "ollama" ? 600 : 120 });
-    return { whole: true, text: r.text, from: r.from, ...(r.notice ? { stopped: r.notice.why } : {}), unconfirmed: r.unconfirmed, steps: r.steps.map((s) => ({ api: s.api, address: s.address, ok: s.ok, ...(s.asked ? { compute: s.asked, result: resultOf(s.result) } : {}) })), ...(helped.size ? { helped: [...helped] } : {}) };
+    const r = await answer(model, apis, q[lang], { lang, now: round.now, small, seconds: ai.kind === "ollama" ? 600 : 120 });
+    return { whole: true, text: r.text, from: r.from, ...(r.notice ? { stopped: r.notice.why } : {}), unconfirmed: r.unconfirmed, ...(r.readByModel ? { readByModel: true } : {}), ...(r.beyond ? { beyond: true } : {}), steps: r.steps.map((s) => ({ api: s.api, address: s.address, ok: s.ok, ...(s.asked ? { compute: s.asked, result: resultOf(s.result) } : {}) })), ...(helped.size ? { helped: [...helped] } : {}) };
   },
 };
 
@@ -254,13 +274,15 @@ for (const [i, q] of chosen.entries()) {
   entry.truth = truth;
   console.log(`\n${i + 1}/${chosen.length} ${q[lang]}  [${asText(truth)}]`);
   for (const way of open) {
-    calls = letters = thinking = read_ = written = 0; trouble = undefined; helped.clear();
+    calls = letters = thinking = read_ = written = 0; raw.length = 0; trouble = undefined; helped.clear();
     const start = performance.now();
     let got;
     // Not the fault of the model, so nothing is written down. With a daily limit, go on tomorrow.
     try { got = await ask[way](q); } catch (e) { stop(trouble ?? e.message.slice(0, 300)); }
     if (trouble) stop(trouble);
-    const seconds = (performance.now() - start) / 1000, { verdict, check } = judge(got.text, truth, q[lang], got.whole, q);
+    const seconds = (performance.now() - start) / 1000, judged = judge(got.text, truth, q[lang], got.whole, q);
+    // "I cannot do that yet" names how many records there are, which is no answer, and so no wrong one.
+    const { verdict, check } = got.beyond ? { verdict: "gave-up", check: false } : judged;
     let understood;
     if (way === "verge" && ai.kind !== "none" && !two) {
       const at = (address) => fetch(address).then((r) => r.json()), now = new Date(round.started);
@@ -272,7 +294,7 @@ for (const [i, q] of chosen.entries()) {
       understood = await interpret(q, truth, got.steps, verdict, { read: at, apply });
       if (trouble) stop(trouble);
     }
-    entry[way] = { ...(understood ? { understood } : {}), verdict, ...(check ? { check } : {}), ...got, calls, letters, ...(read_ ? { tokensRead: read_, tokensWritten: written } : {}), seconds: Number(seconds.toFixed(1)), modelSeconds: Number((thinking / 1000).toFixed(1)) };
+    entry[way] = { ...(understood ? { understood } : {}), verdict, ...(check ? { check } : {}), ...got, calls, letters, said: [...raw], ...(read_ ? { tokensRead: read_, tokensWritten: written } : {}), seconds: Number(seconds.toFixed(1)), modelSeconds: Number((thinking / 1000).toFixed(1)) };
     write(file, results);
     console.log(`  ${way.padEnd(5)} ${verdict.padEnd(9)} ${got.text.replace(/\s+/g, " ").slice(0, 110)}  (${calls} calls, ${seconds.toFixed(0)} s)`);
   }

@@ -1,6 +1,9 @@
 /** An API as Verge knows it: where it is, what it offers, and how to call it safely. */
 import { shapeOf } from "../data/rules.js";
+import { later } from "../data/later.js";
 import { tsShape } from "../data/targets.js";
+import { OwnNetwork } from "./address.js";
+import type { Fetch } from "./guard.js";
 
 export interface Api {
   name: string;
@@ -95,7 +98,7 @@ export function resolvePath(api: Api, path: string): string {
 }
 
 /** Only reads (GET), only from the API itself, and never sends its key anywhere else. */
-export async function get(api: Pick<Api, "base" | "key">, address: string, signal?: AbortSignal): Promise<unknown> {
+export async function get(api: Pick<Api, "base" | "key">, address: string, signal?: AbortSignal, read: Fetch = fetch): Promise<unknown> {
   const origin = new URL(address).origin;
   let url = new URL(address);
   const headers: Record<string, string> = { accept: "application/json", "user-agent": "verge" };
@@ -105,7 +108,7 @@ export async function get(api: Pick<Api, "base" | "key">, address: string, signa
   const time = AbortSignal.timeout(20_000);
   for (let hops = 0; ; hops++) {
     if (key?.as === "query") url.searchParams.set(key.name || "apikey", key.value);
-    const response = await fetch(url, { headers, redirect: "manual", signal: signal ? AbortSignal.any([signal, time]) : time }).catch((e: unknown) => { throw new Error(time.aborted ? "no answer within 20 seconds" : `cannot be reached (${((e as Error).cause as Error | undefined)?.message ?? (e as Error).message})`); });
+    const response = await read(url, { headers, redirect: "manual", signal: signal ? AbortSignal.any([signal, time]) : time }).catch((e: unknown) => { if (e instanceof OwnNetwork) throw e; throw new Error(time.aborted ? "no answer within 20 seconds" : `cannot be reached (${((e as Error).cause as Error | undefined)?.message ?? (e as Error).message})`); });
     const next = response.headers.get("location");
     if (response.status >= 300 && response.status < 400 && next) {
       url = new URL(next, url);
@@ -119,12 +122,23 @@ export async function get(api: Pick<Api, "base" | "key">, address: string, signa
       for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) { text += decoder.decode(chunk as Uint8Array, { stream: true }); if (text.length > LIMIT) throw new Error("the answer is larger than 5 MB; ask for less"); }
     }
     let data: unknown;
-    try { data = JSON.parse(text); } catch { if (response.ok) throw new Error(/^\s*</.test(text) ? "that is a web page, not an API" : "the answer is not JSON"); }
+    try { data = JSON.parse(text); } catch { if (response.ok) throw new Error(notJson(text, response.headers.get("content-type") ?? "")); }
+    if (response.status === 429) throw new Error(`too many requests for now (429)${later(response.headers.get("retry-after"))}`);
+    // A GraphQL address refuses a GET, or asks for a query.
+    if (!response.ok && /graphql/i.test(url.pathname)) throw new Error(`this is a GraphQL API, which Verge cannot read: it needs a question in its own language, sent with POST (${response.status})`);
     if (!response.ok) throw new Error(`${response.status === 401 || response.status === 403 ? "the key is missing or wrong" : "refused"} (${response.status}${text && !/^\s*</.test(text) ? `: ${text.replace(/\s+/g, " ").slice(0, 300)}` : ""})`);
     return data;
   }
 }
 
+/** What came instead of JSON, in words that say what to do about it. */
+function notJson(text: string, type: string): string {
+  if (/^\s*<(?:!doctype html|html|head|body)/i.test(text)) return "that is a web page, not an API";
+  if (/^\s*<\?xml|^\s*<[\w:]+[^>]*xmlns/i.test(text) || /[/+]xml/i.test(type)) return "this API answers in XML, and Verge reads only JSON. Many APIs send JSON when asked, for example with format=json in the address";
+  if (/^\s*</.test(text)) return "that is a web page, not an API";
+  if (/csv/i.test(type)) return "this is a table (CSV), not JSON";
+  return text.trim() === "" ? "the answer is empty" : "the answer is not JSON";
+}
 /** Fits data into a small model: long lists and texts are cut, and it is said where. */
 export function shorten(data: unknown, room = 8000): { text: string; cut: boolean } {
   const whole = JSON.stringify(data) ?? "null";

@@ -186,6 +186,7 @@ Opcije:
   "Answer": "Odgovor",
   "Recipe": "Recept",
   "Reads {0}": "Čita {0}",
+  "Not read: {0} leads into your own network ({1}), and this link is from somebody else. If it is an API of yours, connect it first with: npx verge-lang start": "Nije pročitano: {0} vodi u tvoju mrežu ({1}), a ovaj link je napravio neko drugi. Ako je to tvoj API, prvo ga poveži sa: npx verge-lang start",
   "This cannot be shared: {0}": "Ovo se ne može dijeliti: {0}",
   "The link holds the question, the address and the names of fields, but no key and no answer.": "U linku su pitanje, adresa i nazivi polja, ali nema ključa ni odgovora.",
   "This API needs a key. Others need their own, and run it with: {0}": "Ovaj API traži ključ. Drugima treba njihov, a pokreću ga sa: {0}",

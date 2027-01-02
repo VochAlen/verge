@@ -20,6 +20,8 @@ test("the judge of the questions about live data", async () => {
     ["Ne mogu utvrditi: prognoza ide samo do 5. januara 2027.", undefined, "15. jula", "justified"], ["The forecast does not include July.", undefined, "?", "justified"], ["Nema podataka za taj datum.", undefined, "?", "justified"], ["Biće oko 30 °C.", undefined, "15. jula", "wrong"],
   ];
   for (const [said, truth, question, verdict, whole] of cases) assert.equal(judge(said, truth, question, whole).verdict, verdict, said);
+  // Verge that stopped has not recognised anything.
+  for (const t of [undefined, [{ n: 1 }]]) assert.equal(judge("", t as never, "?").verdict, "gave-up");
   assert.equal(judge("Nema podataka, ali vjerovatno 30 °C.", undefined, "?").check, true);
   assert.equal(judge("5,8 kod Lorengaua, a ostali do 5,0.", quake, "?").check, true);
   assert.equal(judge("5,8 kod Lorengaua.", quake, "?").check, false);
@@ -54,4 +56,38 @@ test("whether a question was understood is judged by what was asked for, not by 
   await is({ ...day, data: ["https://w.org/f?lat=42", "https://w.org/f?lat=60"] }, [...warm, { n: 13.9, near: 1.5 }], [get("https://w.org/f?lat=42")], "right", [true, false, false]);
   await is({ data: "https://w.org/f?lat=42" }, undefined, [], "justified", [null, true, false]);
   await is({ data: "https://w.org/f?lat=42" }, undefined, [], "wrong", [null, false, false]);
+});
+
+test("the third set is whole, and its right answers about orders and flights come out of the fixed data", async () => {
+  const { questionsAt } = await import(pathToFileURL(resolve("bench/questions3.mjs")).href) as { questionsAt(): { id: string; en: string; data: string | string[]; truth(): Promise<Part[]> }[] };
+  const list = questionsAt(), ids = list.map((q) => q.id);
+  assert.equal(new Set(ids).size, 24);
+  // Those that were used in the second set, and the two that were left out with a reason.
+  for (const id of ["I11", "I16", "J23", "J25", "I06", "I10"]) assert.ok(!ids.includes(id), id);
+  const shop = list.filter((q) => q.id.startsWith("J"));
+  for (const q of shop) assert.ok((await q.truth()).length > 0, q.id);
+  assert.deepEqual(await shop.find((q) => q.id === "J21")!.truth(), [{ n: 77 }]);
+});
+
+test("the fourth set is whole, and where there is no such flight, no flight is found", async () => {
+  const { questionsAt } = await import(pathToFileURL(resolve("bench/questions4.mjs")).href) as { questionsAt(started: string): { id: string; en: string; me: string; truth?(): Promise<Part[]> }[] };
+  const { flights } = await import(pathToFileURL(resolve("bench/fixtures2.mjs")).href) as { flights: { airline: string; origin: string; destination: string; status: string }[] };
+  const list = questionsAt("2027-01-01T15:00:00.000Z");
+  assert.equal(new Set(list.map((q) => q.id)).size, 20);
+  assert.ok(list.every((q) => q.en === q.me && !/ne zna se/.test(q.en)), "the mark that gives the answer is gone");
+  assert.equal(flights.filter((f) => f.airline === "Wizz Air" && f.destination === "BEG" && f.status === "cancelled").length, 0);
+  assert.equal(flights.filter((f) => f.airline === "Air Serbia" && f.origin === "INI" && f.destination === "IST").length, 0);
+  for (const id of ["K08", "K09", "K17"]) assert.ok((await list.find((q) => q.id === id)!.truth!()).every((p) => "n" in p && Number.isFinite(p.n)), id);
+});
+
+test("the fifth set is whole, and its right answers come out of the fixed data", async () => {
+  const { questionsAt } = await import(pathToFileURL(resolve("bench/questions5.mjs")).href) as { questionsAt(): { id: string; en: string; data: string | string[]; truth?(): Promise<Part[]> }[] }, list = questionsAt();
+  assert.ok(new Set(list.map((q) => q.id)).size === 20 && list.every((q) => !/ne zna se/.test(q.en)));
+  const at = async (id: string) => (await list.find((q) => q.id === id)!.truth!()).map((p) => ("n" in p ? Math.round(p.n * 100) / 100 : p.t[0]));
+  assert.deepEqual(await at("L09"), [16.92, 13.92, 12.64, 12.35, 12.3, 8.33]);
+  assert.deepEqual(await at("L10"), ["c-0101", 47, 4350.13, 3705.84, 2454.84]);
+  assert.deepEqual(await at("L11"), [0]);
+  assert.deepEqual(await at("L13"), [19.83, 7.5, 16.67]);
+  assert.deepEqual(await at("L19"), ["ju520", 244, "4o668", 244, "ju631", 242]);
+  for (const q of list.filter((x) => x.truth && /\.test\//.test(String(x.data)))) assert.ok((await q.truth!()).every((p) => !("n" in p) || Number.isFinite(p.n)), q.id);
 });

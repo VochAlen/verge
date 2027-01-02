@@ -3,11 +3,12 @@
  * Works with Verge schemas and any other that implements Standard Schema and
  * Standard JSON Schema.
  */
+import { later } from "./data/later.js";
 
 export interface Message { role: "system" | "user" | "assistant"; content: string }
 
 /** Sends messages to a model and returns the text of its answer. `schema` is JSON Schema. */
-export type Model = (request: { messages: Message[]; schema: Record<string, unknown>; signal?: AbortSignal }) => Promise<string>;
+export type Model = (request: { messages: Message[]; schema: Record<string, unknown>; signal?: AbortSignal; /** So many tokens may be written. A small model can go on for ever. */ limit?: number }) => Promise<string>;
 
 interface Issue { readonly message: string; readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }> | undefined }
 type Validated<T> = { readonly value: T; readonly issues?: undefined } | { readonly issues: ReadonlyArray<Issue> };
@@ -139,11 +140,11 @@ export interface OllamaOptions {
 
 /** A model that runs locally in Ollama. */
 export function ollama({ model, url = "http://localhost:11434", think, options, onUsage }: OllamaOptions): Model {
-  return async ({ messages, schema, signal }) => {
+  return async ({ messages, schema, signal, limit }) => {
     const response = await fetch(`${url.replace(/\/$/, "")}/api/chat`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model, messages, format: schema, think, stream: true, options: { temperature: 0, ...options } }),
+      body: JSON.stringify({ model, messages, format: schema, think, stream: true, options: { temperature: 0, ...(limit ? { num_predict: limit } : {}), ...options } }),
       signal,
     }).catch((cause: unknown) => {
       if (signal?.aborted) throw cause;
@@ -190,12 +191,21 @@ export function openai({ model, url, key, options, onUsage }: OpenAIOptions): Mo
       const second = await send(false);
       if (second.ok) { shapeless.add(name); response = second; }
     }
-    if (!response.ok) throw new Error(`The server answered ${response.status}: ${(await response.text()).slice(0, 500)}`);
+    if (!response.ok) throw new Error(refusal(response, await response.text(), model));
     type Chunk = { choices?: { message?: { content?: unknown }; delta?: { content?: unknown } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } | null };
     const text = await written(response, (c: Chunk) => ({ text: (c.choices?.[0]?.message ?? c.choices?.[0]?.delta)?.content, usage: c.usage ? { read: c.usage.prompt_tokens ?? 0, written: c.usage.completion_tokens ?? 0 } : undefined }), onUsage);
     if (text === undefined) throw new Error("The server sent a reply without message.content");
     return text;
   };
+}
+/** A 429 is no fault of the question. What the server says about it may be long, and is most often wrapped twice. */
+function refusal(response: Response, body: string, model: string): string {
+  if (response.status !== 429) return `The server answered ${response.status}: ${body.slice(0, 500)}`;
+  let said = body;
+  try { const e = (JSON.parse(body) as { error?: { message?: string; metadata?: { raw?: unknown } } }).error; said = typeof e?.metadata?.raw === "string" ? e.metadata.raw : e?.message ?? body; } catch { /* then as it came */ }
+  return /per-day|per day|daily/i.test(said)
+    ? `Today's limit for ${model} is used up (429). It starts anew tomorrow, or take another model. The server says: ${said.slice(0, 200)}`
+    : `${model} is busy, or asked too often (429)${later(response.headers.get("retry-after"))}. The question was not answered, and nothing is wrong with it. The server says: ${said.slice(0, 200)}`;
 }
 /** Models that refused a schema once are not asked for one again. */
 const shapeless = new Set<string>();

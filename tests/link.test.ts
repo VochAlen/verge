@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { fromLink, notForOthers, opensInBrowser, toLink } from "../bridge/link.js";
 import { type Recipe, build, run, show } from "../bridge/recipe.js";
+import { OwnNetwork } from "../bridge/address.js";
 
 let server: Server, base = "", asked: { url: string; key?: string }[] = [], open = true;
 before(async () => { server = createServer((q, r) => { asked.push({ url: q.url!, key: q.headers.authorization }); if (open) r.setHeader("access-control-allow-origin", "*"); r.end(JSON.stringify({ orders: Array.from({ length: 40 }, (_, i) => ({ id: i, status: i < 13 ? "unpaid" : "paid", city: i % 2 ? "Bar" : "Tivat" })) })); }); server.listen(0, "127.0.0.1"); await new Promise((r) => server.once("listening", r)); base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`; });
@@ -22,7 +23,10 @@ test("a recipe goes into a link and comes out working", async () => {
   assert.ok(link.length < 900, String(link.length));
   const back = fromLink(link);
   assert.equal(back.question, "Koliko nije plaćeno? “č š ž”");
-  assert.equal((await run(back)).value, 13);
+  // The test server lies in the own network, so a link may only read it when that address and port are trusted.
+  await assert.rejects(run(back), OwnNetwork);
+  await assert.rejects(run(back, { trust: ["http://127.0.0.1:1"] }), OwnNetwork);
+  assert.equal((await run(back, { trust: [base] })).value, 13);
   const text = JSON.stringify(back);
   assert.doesNotMatch(text, /s3cret|Tivat/); // the values of a field that is only shown stay at home
   assert.match(text, /"choices":\["paid","unpaid"\]/);
@@ -31,7 +35,7 @@ test("a recipe goes into a link and comes out working", async () => {
 test("damaged and hostile links are refused", async () => {
   const good = { ...(await make()), question: "?" };
   const p = good.parts[0];
-  assert.equal((await run(fromLink(pack(good)))).value, 13); // so that each case below is refused for its own reason
+  assert.equal((await run(fromLink(pack(good)), { trust: [base] })).value, 13); // so that each case below is refused for its own reason
   for (const bad of ["https://x/", "https://x/#r=", `${toLink(good).slice(0, -40)}`, pack("nope"), pack("a".repeat(5_000_000)), pack({ ...good, version: 2 }), pack({ ...good, parts: [] }), pack({ ...good, parts: Array(5).fill(p) }), pack({ ...good, question: "a\u001b[2Jb" }),
     ...[{ op: "delete" }, { base: "file:///etc/passwd" }, { base: "https://a:b@x.com" }, { base: "javascript:alert(1)" }, { where: "a".repeat(501) }, { seen: null }, { seen: { version: 1, parts: { a: null } } }, { fields: "x" }, { label: 5 }].map((x) => pack({ ...good, parts: [{ ...p, ...x }] }))])
     assert.throws(() => fromLink(bad), /link/, bad.slice(0, 80));
@@ -54,6 +58,13 @@ test("on the command line: share, and run what was sent", async () => {
   settings([]);
   const local = await go("share", "moj"); assert.equal(local.code, 2); assert.match(local.err, /only be reached in your own network/);
   asked = [];
+  const refused = await go("run", toLink(recipe), "--lang", "me");
+  assert.deepEqual([refused.code, refused.out, asked.length], [2, "", 0]);
+  assert.match(refused.err, /Čita 127\.0\.0\.1[\s\S]*Nije pročitano: 127\.0\.0\.1 vodi u tvoju mrežu/);
+  // Another port on the same computer is another service, and stays closed.
+  settings([{ name: "x", url: "http://127.0.0.1:1/", base: "http://127.0.0.1:1", offers: [] }]);
+  assert.deepEqual([(await go("run", toLink(recipe))).code, asked.length], [2, 0]);
+  settings([{ name: "x", url: base, base, offers: [] }]);
   const ran = await go("run", toLink(recipe), "--lang", "me");
   assert.deepEqual([ran.code, ran.out.split("\n")[0]], [0, "13"]); assert.match(ran.err, /Čita 127\.0\.0\.1/);
   assert.equal(asked[0].key, undefined); // a stranger's link never gets the key from the environment

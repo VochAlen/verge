@@ -112,15 +112,17 @@ test("save: the AI answers, writes the recipe, and is corrected when the two dif
 test("a small model: it gives up, is sent to the API, and need not write the recipe", async () => {
   const k = (o: object) => JSON.stringify(o);
   const allowed: string[][] = [];
-  const scripted = (...replies: string[]) => { const got: Message[][] = []; const m: Model = async ({ messages, schema }) => { got.push(messages); allowed.push((schema as any)?.properties?.do?.enum); if (!replies[got.length - 1]) throw new Error("asked too often"); return replies[got.length - 1]; }; return { m, got }; };
+  const scripted = (...replies: string[]) => { const got: Message[][] = []; const m: Model = async ({ messages, schema }) => { got.push(messages); allowed.push((schema as any)?.properties?.do?.enum); if (!replies[got.length - 1]) throw new Error("asked too often"); const reply = replies[got.length - 1]; if (!(schema as any)?.properties?.answer) return reply; const r = JSON.parse(reply); return k({ answer: r.text, found: r.do !== "cannot" }); }; return { m, got }; };
   body = { features: Array.from({ length: 300 }, (_, i) => ({ type: "Feature", properties: { mag: i === 200 ? 5.8 : 4.5 + (i % 9) / 10, place: i === 200 ? "Lorengau, Papua New Guinea" : `far away place number ${i}`, url: `https://x/${i}`, time: Date.now() - 86_400_000 + i } })) };
   const quakes: Api = { name: "Zemljotresi", url: `${base}/q`, base, offers: ["Example that works: /4.5_week.geojson"] };
-  const { m, got } = scripted(k({ do: "answer", text: "API ne podržava sedmicu, već samo nedelju." }), k({ do: "answer", text: "Najjači je bio 5,3." }), k({ do: "compute", op: "max", field: "mag" }), k({ do: "answer", text: "Najjači je bio jačine 5,8 kod Lorengaua." }));
+  // The words name one API whose address has no parameters, and ask for the largest. Verge reads it and works it out, and the model only says it.
+  const { m, got } = scripted(k({ do: "answer", text: "Najjači je bio jačine 5,8 kod Lorengaua." }));
   const s = await save(m, [{ ...api("vrijeme"), key: undefined, offers: ["Example that works: /w?lat=1"] }, quakes], "Koji je bio najjači zemljotres ove sedmice?");
-  assert.match(got[1].at(-1)!.content, /not looked yet.*Verge has read Zemljotresi for you/);
-  assert.match(got[2].at(-1)!.content, /only the first records of a longer list\. Use compute now.*properties\.mag/);
+  assert.equal(got.length, 1);
+  assert.match(got[0][0].content, /the largest properties\.mag, over all 300 records: 5\.8\n {2}The record: .*Lorengau/);
   assert.deepEqual([s.sure, s.result?.value, s.recipe?.parts[0].op, s.recipe?.parts[0].show], [true, 5.8, "max", ["properties.place", "properties.time"]]);
-  assert.deepEqual(allowed[2], ["compute"]);
+  // With a parameter in the address there is something to choose, so the model is asked for the way, as before.
+  quakes.offers = ["Example that works: /4.5_week.geojson?limit=300"];
   // It adds a condition with a date of this week, after two tries that make no sense.
   const since = expand("{today-7}", new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
   const hard = scripted(k({ do: "call", api: "Zemljotresi", path: "/4.5_week.geojson" }), k({ do: "answer", text: "5,3" }), k({ do: "compute", op: "max", field: "strength" }), k({ do: "compute", op: "max", field: "mag", where: "week = this" }), k({ do: "compute", op: "max", field: "mag", where: `time >= ${since}` }), k({ do: "answer", text: "5,8" }));
@@ -129,7 +131,7 @@ test("a small model: it gives up, is sent to the API, and need not write the rec
   assert.deepEqual([h.result?.value, h.recipe?.parts[0].where, allowed.slice(2, 5)], [5.8, "time >= {today-7}", [["compute"], ["compute"], ["compute"]]]);
   // A model that never does what it should, except where nothing else is allowed.
   const no = k({ do: "answer", text: "API ne podržava filtriranje po sedmici, već samo po mjesecu." });
-  const stubborn = scripted(no, no, k({ do: "compute", op: "max", field: "properties.mag", where: "place contains sedmica" }), k({ do: "compute", op: "max", field: "properties.mag", where: null }), no, no);
+  const stubborn = scripted(no, no);
   const byHand: Api = { ...quakes, name: "earthquake.usgs.gov", url: "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson" };
   const st = await save(stubborn.m, [{ ...api("Weather forecast"), key: undefined, offers: ["Example that works: /w?lat=1"] }, byHand], "Koji je bio najjači zemljotres ove sedmice?");
   assert.deepEqual([st.sure, st.result?.value, st.recipe?.parts[0].show, st.reply.text.startsWith("5.8, Lorengau")], [true, 5.8, ["properties.place", "properties.time"], true]);

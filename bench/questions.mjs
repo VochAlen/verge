@@ -58,10 +58,12 @@ const REFUSES = /ne mogu|ne moze(?:mo)? se|nije moguc|nemoguc|nema(?:m|mo)? (?:\
  * partly     only some of them are
  * wrong      a figure or a name, and none of it right
  * justified  says that it cannot be known, and with what it was given it could not
- * gave-up    says so, or names no figure, although the answer could be known
+ * gave-up    says so, or names no figure, although the answer could be known; or gives no answer at all
  * `check` marks what a person should read: other figures stand there as well, or the words and the figures do not go together.
  */
 export function judge(answer, truth, question, whole = true) {
+  // No answer at all is never "rightly cannot know", also where nobody could know. Until 1.24.0 it was counted as that.
+  if (!answer.trim()) return { verdict: "gave-up", check: false };
   const parts = truth === undefined ? [] : Array.isArray(truth) ? truth : [truth];
   const text = answer.replace(/\b\d{4}-\d\d-\d\d(?:T[\d:.]+Z?)?\b/g, " ").replace(/\b\d{1,2}:\d\d(?::\d\d)?\b/g, " ").replace(/PM\s?(10|2[.,]5)/gi, " ").replace(/\b\d{1,2}\.\s?(?:\d{1,2}\.\s?)?20\d\d\b|\b20[2-4]\d\b/g, " ").replace(/\b\d{1,2}\.\s(?=(?:jan|feb|mar|apr|maj|jun|jul|avg|sep|okt|nov|dec)\p{L}*)/giu, " ").replace(/\b(?:\d{1,2}\s)?(?:January|February|March|April|May|June|July|August|September|October|November|December)(?:\s\d{1,2}\b)?/gi, " ");
   const tokens = (text.match(/(?<![\p{L}\d])[-−]?\d{1,3}(?:[ \u00a0\u202f']\d{3})+(?:[.,]\d+)?|(?<![\p{L}\d])[-−]?\d(?:[\d.,]*\d)?/gu) ?? []).map((t) => t.replace("−", "-"));

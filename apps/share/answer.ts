@@ -1,4 +1,5 @@
 /** What the page and the embedded element share: a recipe out of a link, run in the browser. */
+import { isOwnHost } from "../../bridge/address.js";
 import { readable } from "../../bridge/compute.js";
 import { type Load, type Recipe, RecipeError, type RunResult, packedIn, parseRecipe, play } from "../../bridge/play.js";
 
@@ -21,7 +22,7 @@ export class Blocked extends Error {}
 
 /** No cookies and no address of this page are sent along. */
 const load: Load = async (address) => {
-  if (!address.startsWith("https:")) throw new Blocked();
+  if (!address.startsWith("https:") || isOwnHost(new URL(address).hostname)) throw new Blocked();
   const response = await fetch(address, { headers: { accept: "application/json" }, credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(20_000) }).catch(() => { throw new Blocked(); });
   if (!response.ok) throw new Error(String(response.status));
   return readable(await response.json());

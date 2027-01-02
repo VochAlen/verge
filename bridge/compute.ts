@@ -3,7 +3,7 @@ import { isMissing, readNumber } from "../data/tidy.js";
 
 export const OPS = ["count", "list", "sum", "average", "max", "min"] as const;
 export type Op = (typeof OPS)[number];
-export interface Question { op: Op; /** E.g. "properties.mag". Not needed for count. For list, the fields to show: "id, item". */ field?: string | null; /** E.g. "status = paid and seats > 2" */ where?: string | null }
+export interface Question { op: Op; /** E.g. "properties.mag". Not needed for count. For list, the fields to show: "id, item". */ field?: string | null; /** E.g. "status = paid and seats > 2" */ where?: string | null; /** With max and min: so many of the first, not only the one. */ top?: number }
 export interface Computed { op: Op; field?: string; where?: string; records: number; /** Records that fit the condition, and have a number in the field where one is needed. */ counted: number; /** For list, how many fit. */ result: number | null; /** So many records had a number as text, and it was read as a number. */ converted?: number; /** For max and min: the records that have it. For list: those that fit, up to 50. */ found?: unknown[] }
 
 export type Rec = Record<string, unknown>;
@@ -12,7 +12,7 @@ const isObject = (v: unknown): v is Rec => v !== null && typeof v === "object" &
 interface Table { path: string; records: Rec[] }
 
 /** All lists of records in an answer, the longest first. Lists side by side, such as `{ time: [], temp: [] }`, are one table. */
-function tablesIn(data: unknown): Table[] {
+export function tablesIn(data: unknown): Table[] {
   const tables: Table[] = [];
   const visit = (v: unknown, path: string, depth: number): void => {
     if (depth > 5) return;
@@ -62,6 +62,13 @@ export const numbersIn = (data: unknown): string[] => {
 };
 /** The fields of the longest list. */
 export const fieldsOf = (data: unknown): string[] => { const [t] = tablesIn(data); return t ? names(t.records).slice(0, 40) : []; };
+/** What stands in a field, in every record of the longest list. Without a field, the records. */
+export function valuesOf(data: unknown, field: string | undefined): unknown[] { const [t] = tablesIn(data); return !t ? [] : field === undefined ? t.records : t.records.map((r) => read(r, field.split("."))); }
+/** The fields of the longest list that hold words, by which records can be told apart: no addresses, no days, no numbers. */
+export const textsIn = (data: unknown): string[] => fieldsOf(data).filter((f) => {
+  const v = valuesOf(data, f).filter((x) => x !== null && x !== undefined && x !== "");
+  return v.length > 0 && v.every((x) => typeof x === "string" && x.length <= 200 && !/^https?:|^\d{4}-\d\d-\d\d/.test(x)) && v.some((x) => toNumber(x) === undefined) && new Set(v).size > 1 && !/(^|[._])(id|ids|code|net|url|hash|uuid)$/i.test(f);
+}).slice(0, 12);
 const read = (r: Rec, path: string[]): unknown => path.reduce<unknown>((v, k) => (isObject(v) ? v[k] : undefined), r);
 
 const toNumber = (v: unknown): number | undefined => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? readNumber(v, ".") : undefined);
@@ -118,8 +125,11 @@ export function find(data: unknown, fields: string[], where?: string | null, { t
   tables = [...tables.filter(near), ...tables.filter((t) => !near(t))];
   const optional = new Set(known.map(plainName));
   const resolve = (t: Table) => {
-    const found = new Map<string, string[]>();
+    const found = new Map<string, string[] | [string[], string[]]>();
     for (const f of all) {
+      // "actual_departure - scheduled_departure": what lies between two moments, in minutes, or the difference of two numbers.
+      const two = /^(.+?)\s+-\s+(.+)$/.exec(f), a = two && pathOf(t.records, two[1]), b = two && pathOf(t.records, two[2]);
+      if (a && b) { found.set(f, [a, b]); continue; }
       const path = pathOf(t.records, f) ?? (t.records.length === 0 || optional.has(plainName(f)) ? f.split(".") : undefined);
       if (!path) return undefined;
       found.set(f, path);
@@ -131,21 +141,28 @@ export function find(data: unknown, fields: string[], where?: string | null, { t
   for (const t of order) {
     const found = resolve(t);
     if (!found) continue;
-    const get = (r: Rec, f: string) => read(r, found.get(f)!);
+    const get = (r: Rec, f: string) => { const p = found.get(f)!; return Array.isArray(p[0]) ? between(read(r, p[0]), read(r, p[1] as string[])) : read(r, p as string[]); };
     const texts = new Set(t.records.filter((r) => tests.some((x) => x.n !== undefined && x.op !== "contains" && isTextNumber(get(r, x.field)))));
-    return { table: t.path, fields: [...new Set([...found.values()].map((p) => p.join(".")))], records: t.records.length, matching: t.records.filter((r) => tests.every((x) => fits(get(r, x.field), x))), texts, all: t.records, read: get };
+    return { table: t.path, fields: [...new Set([...found.values()].flatMap((p) => (Array.isArray(p[0]) ? (p as [string[], string[]]).map((x) => x.join(".")) : [(p as string[]).join(".")])))], records: t.records.length, matching: t.records.filter((r) => tests.every((x) => fits(get(r, x.field), x))), texts, all: t.records, read: get };
   }
   const bad = all.find((f) => !order.some((t) => pathOf(t.records, f))) ?? all[0];
   throw new Error(`there is no field ${JSON.stringify(bad)}${order.some((t) => pathOf(t.records, bad)) ? " together with the others" : ""}. There are: ${[...new Set(order.flatMap((t) => names(t.records)))].slice(0, 60).join(", ")}`);
 }
 
+const MOMENT = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d/;
+/** Minutes between two moments, or the difference of two numbers. Empty when one of them is missing. */
+function between(a: unknown, b: unknown): number | null {
+  if (typeof a === "string" && typeof b === "string" && MOMENT.test(a) && MOMENT.test(b)) { const n = (Date.parse(a) - Date.parse(b)) / 60_000; return Number.isNaN(n) ? null : n; }
+  const x = toNumber(a), y = toNumber(b);
+  return x === undefined || y === undefined ? null : x - y;
+}
 const split = (fields?: string | null): string[] => (fields ?? "").split(",").map((f) => f.trim()).filter(Boolean);
 /** Only the named fields of a record. */
 export const only = (w: Work, r: Rec, fields: string[]): Rec => (fields.length === 0 ? r : Object.fromEntries(fields.map((f) => [f, w.read(r, f) ?? null])));
 
-export function compute(data: unknown, { op, field, where }: Question, again: { table?: string; known?: string[] } = {}): Computed {
+export function compute(data: unknown, { op, field, where, top }: Question, again: { table?: string; known?: string[] } = {}): Computed {
   if (!OPS.includes(op)) throw new Error(`op must be one of ${OPS.join(", ")}`);
-  const asked = { op, ...(field ? { field } : {}), ...(where?.trim() ? { where } : {}) };
+  const asked = { op, ...(field ? { field } : {}), ...(where?.trim() ? { where } : {}), ...(top && (op === "max" || op === "min") ? { top } : {}) };
   if (op === "count" || op === "list") {
     const show = op === "list" ? split(field) : [];
     const w = find(data, show, where, again);
@@ -166,6 +183,7 @@ export function compute(data: unknown, { op, field, where }: Question, again: { 
   const tidy = (n: number) => Number(n.toPrecision(12));
   if (op === "sum" || op === "average") { const sum = values.reduce((a, b) => a + b, 0); return { ...base, counted: pairs.length, result: tidy(op === "sum" ? sum : sum / pairs.length) }; }
   const result = values.reduce((a, b) => (op === "max" ? Math.max(a, b) : Math.min(a, b)));
+  if (top) return { ...base, counted: pairs.length, result, found: [...pairs].sort(([a], [b]) => (op === "max" ? b - a : a - b)).slice(0, top).map(([n, r]) => (field.includes(" - ") ? { [field]: tidy(n), ...r } : r)) };
   return { ...base, counted: pairs.length, result, found: pairs.filter(([n]) => n === result).slice(0, 3).map(([, r]) => r) };
 }
 

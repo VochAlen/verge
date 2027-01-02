@@ -8,6 +8,8 @@ import { type Api, get, resolvePath } from "./api.js";
 import { type Rec, compute, readable } from "./compute.js";
 import { type Load, type Part, type PartResult, type Recipe, type RecipeFile, RECIPE_OPS, type RecipeOp, type RunResult, expand, isAt, noticesOf, play, work } from "./play.js";
 import { type Notice, tell } from "./notice.js";
+import { publicFetch } from "./guard.js";
+import { isStranger } from "./link.js";
 import { type AnswerOptions, type Reply, answer, unknownNumbers } from "./run.js";
 
 export { type Part, type PartResult, type Recipe, RecipeError, type RecipeFile, type RunResult, expand, show } from "./play.js";
@@ -17,19 +19,26 @@ export type Keys = Record<string, Api["key"]>;
 
 // --- Running ----------------------------------------------------------------
 
-export interface RunOptions { keys?: Keys; now?: Date; signal?: AbortSignal }
+export interface RunOptions {
+  keys?: Keys; now?: Date; signal?: AbortSignal;
+  /** Only the public internet may be read. It is on for a recipe out of a link, and off for your own. */
+  publicOnly?: boolean;
+  /** With `publicOnly`: APIs of yours that may be read all the same, each with its exact scheme, host and port, such as "http://localhost:4010". */
+  trust?: string[];
+}
 
-const loader = ({ keys = {}, signal }: RunOptions): Load => {
+const loader = ({ keys = {}, signal, publicOnly = false, trust = [] }: RunOptions): Load => {
+  const known = new Set(trust.map((t) => new URL(t).origin)), careful = publicFetch();
   const got = new Map<string, Promise<unknown>>();
   return (address, { api, base }) => {
     const id = `${api} ${address}`;
-    if (!got.has(id)) got.set(id, get({ base, key: Object.hasOwn(keys, api) ? keys[api] : undefined }, address, signal).then(readable));
+    if (!got.has(id)) got.set(id, get({ base, key: Object.hasOwn(keys, api) ? keys[api] : undefined }, address, signal, publicOnly && !known.has(new URL(address).origin) ? careful : undefined).then(readable));
     return got.get(id)!;
   };
 };
 
 /** Runs without AI. Throws `RecipeError` when the API has changed in a way that could make the result wrong. */
-export const run = (recipe: Recipe | RecipeFile, options: RunOptions = {}): Promise<RunResult> => play(recipe, loader(options), options.now);
+export const run = (recipe: Recipe | RecipeFile, options: RunOptions = {}): Promise<RunResult> => play(recipe, loader({ publicOnly: isStranger(recipe), ...options }), options.now);
 
 // --- Making -----------------------------------------------------------------
 
@@ -90,7 +99,7 @@ const SCHEMA = {
 };
 
 export async function save(model: Model, apis: Api[], question: string, options: AnswerOptions = {}): Promise<Saved> {
-  const reply = await answer(model, apis, question, options);
+  const reply = await answer(model, apis, question, { ...options, asRecipe: true });
   if (reply.notice) return { reply, problem: tell(reply.notice, options.lang), sure: false };
   if (reply.from !== "api") return { reply, problem: NO_API, sure: false };
   if (reply.unconfirmed.length > 0) return { reply, problem: `${reply.unconfirmed.join(", ")} is not in the data`, sure: false };
@@ -174,7 +183,8 @@ async function derive(reply: Reply, question: string, apis: Api[], load: Load, n
     const told = sums.filter((s) => { try { const { found, result } = JSON.parse(s.result) as { found?: Rec[]; result: unknown }; return standsIn({ label: "", op: s.asked!.op, value: result, records: found }, reply.text); } catch { return false; } });
     const different = new Map(told.map((s) => [JSON.stringify(s.asked), s.asked!]));
     if (different.size !== 1) return undefined;
-    const { op, field, where } = [...different.values()][0];
+    const { op, field, where, top } = [...different.values()][0];
+    if (top) return undefined; // a recipe keeps one figure, not the first five
     const fields = op === "list" ? (field ?? "").split(",").map((f) => f.trim()).filter(Boolean) : [];
     if (op === "max" || op === "min" || (op === "list" && fields.length === 0)) {
       const { found } = compute(data, { op, field, where });

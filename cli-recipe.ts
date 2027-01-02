@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { PAGE, fromLink, notForOthers, opensInBrowser, toLink } from "./bridge/link.js";
 import { hostsOf, packedIn } from "./bridge/play.js";
 import { hideKey } from "./bridge/api.js";
+import { OwnNetwork } from "./bridge/address.js";
 import { modelOf, secondsFor } from "./bridge/model.js";
 import { type Keys, NO_API, NO_RECIPE, type Recipe, RecipeError, run, save, show } from "./bridge/recipe.js";
 import { type Settings, readSettings } from "./bridge/settings.js";
@@ -71,7 +72,9 @@ export async function runRun({ name, file = RECIPES, lang, t }: { name?: string;
       const recipe = fromLink(name);
       // The link is from somebody else: say where it goes, and give it no key that was not connected for that place.
       console.error(`${recipe.question}\n${t("Reads {0}", hostsOf(recipe).join(", "))}`);
-      return await runOne(recipe, keysFor(recipe, readSettings(), ""), lang, t);
+      const settings = readSettings();
+      // What the person has connected, at exactly that address and port, may be read. The rest of the own network may not.
+      return await runOne(recipe, keysFor(recipe, settings, ""), lang, t, undefined, settings.apis.map((a) => a.base));
     }
     const recipes = readRecipes(resolve(file));
     if (name === undefined || !Object.hasOwn(recipes, name)) {
@@ -88,13 +91,14 @@ export async function runRun({ name, file = RECIPES, lang, t }: { name?: string;
 /** Never on stdout: there a program expects the figure and nothing else. */
 const remarks = (notices: Notice[], lang: Lang): void => { for (const n of notices) if (n.level !== "info") console.error(`${n.level === "warning" ? "! " : "  "}${tell(n, lang)}`); };
 
-async function runOne(recipe: Recipe, keys: Keys, lang: Lang, t: Translate, name?: string): Promise<number> {
+async function runOne(recipe: Recipe, keys: Keys, lang: Lang, t: Translate, name?: string, trust?: string[]): Promise<number> {
   try {
-    const result = await run(recipe, { keys });
+    const result = await run(recipe, { keys, ...(trust ? { publicOnly: true, trust } : {}) });
     console.log(show(result, lang));
     remarks(result.notices, lang);
     return 0;
   } catch (e) {
+    if (e instanceof OwnNetwork) { console.error(t("Not read: {0} leads into your own network ({1}), and this link is from somebody else. If it is an API of yours, connect it first with: npx verge-lang start", e.host, e.ip)); return 2; }
     const message = recipe.parts.reduce((text, p) => (keys[p.api] ? hideKey({ key: keys[p.api] }, text) : text), (e as Error).message);
     if (!(e instanceof RecipeError)) { console.error(message); return 2; }
     if (e.notice) { console.error(`${t("No result")}: ${tell(e.notice, lang)}`); return 1; }

@@ -27,12 +27,15 @@
     "whole": true,
     "text": "",
     "from": "nowhere",
+    "stopped": "stuck",
     "unconfirmed": [],
     "steps": [],
-    "calls": 13,
-    "letters": 1726166,
-    "seconds": 486.5,
-    "modelSeconds": 486.5
+    "calls": 3,
+    "letters": 15845,
+    "tokensRead": 2987,
+    "tokensWritten": 2741,
+    "seconds": 23.2,
+    "modelSeconds": 23.1
    },
    "data": {
     "verdict": "right",
@@ -41,8 +44,10 @@
     "text": "6.0 magnitude, 144 km S of Boyolangu, Indonesia",
     "calls": 1,
     "letters": 24768,
-    "seconds": 16.9,
-    "modelSeconds": 16.9
+    "tokensRead": 9063,
+    "tokensWritten": 5148,
+    "seconds": 25.7,
+    "modelSeconds": 25.7
    }
   }
  }
